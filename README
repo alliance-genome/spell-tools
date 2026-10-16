@@ -16,3 +16,12 @@ News:
             * analysis of sample overlaps amongst GSE files (analyzeGSMs);
             * automated excision of samples from GSE files based on analysis results (analyzeGSMs --proceed)
 
+
+2026.10.16: RNA-seq support (branch "rnaseq"):
+            * rnaseq_counts2pcl.py converts a gene-level count matrix (plain
+              matrix, featureCounts output, HTSeq-count files, or NCBI-computed
+              GEO counts) into {ID}.final.pcl and {ID}.info in the same format as
+              the microarray pipeline: ID mapping via KEGG_ID.map, CPM expression
+              filter, TMM normalization, and log2(CPM+1);
+            * rnaseq_pipeline is the batch driver (counterpart of pipeline).
+            See bin/README Part 5.

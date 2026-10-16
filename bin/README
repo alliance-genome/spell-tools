@@ -9,6 +9,7 @@ Part 1: Generic Scripts
 Part 2: Scripts for Setting Up and Managing an Instance of SPELL
 Part 3: Merging directories of .pcl files
 Part 4: SPELL Utilities
+Part 5: RNA-seq Data
 
 
 Part 1: Generic Scripts
@@ -99,6 +100,35 @@ spell_home
 translate_pcl_files
 
 
+Part 5: RNA-seq Data
+====================
+rnaseq_pipeline      - batch driver for RNA-seq count matrices (cf. pipeline)
+rnaseq_counts2pcl.py - count matrix -> {ID}.final.pcl + {ID}.info
+
+Requires python3 with numpy and pandas.  The microarray stages
+(SeriesFamilyParser, MissingValues, KNNImputer, MeanGenesThatAgree,
+DivLogNorm) are replaced by:
+
+  1. read counts: plain matrix (first column = gene ID; non-numeric
+     annotation columns are dropped), featureCounts output, several
+     HTSeq-count files, or NCBI-computed GEO counts
+     (GSEnnn_raw_counts_*_NCBI.tsv.gz, Entrez GeneIDs)
+  2. map IDs with KEGG_ID.map (as mapGeneNames.rb does); IDs that are
+     already standard IDs map to themselves; counts of IDs that collapse
+     onto one gene are summed; ambiguous IDs are dropped
+  3. keep genes with CPM >= 1 in >= 3 samples (--min-cpm, --min-samples)
+  4. TMM normalization, as in edgeR::calcNormFactors (--norm tmm|uq|cpm)
+  5. log2(CPM + 1); genes with zero variance are dropped
+  6. write {ID}.final.pcl and {ID}.info (logged=1, #Channels=1)
+
+TPM/FPKM tables (--input-type abundance) skip step 4; tables that are
+already on a log scale (--input-type log) are written as supplied.
+GEO metadata ({ID}_series_matrix.txt or {ID}_family.soft) supplies the
+title, PubMed ID, organism and sample titles.
+
+Example:
+  rnaseq_pipeline -v --in counts_dir --map sce.map GSE123 GSE456
+
 INDEX
 =====
 
@@ -113,6 +143,8 @@ generate_systematic_to_display_file
 getCitationInformationFromGEO
 getPMID
 pcl2genes
+rnaseq_counts2pcl.py
+rnaseq_pipeline
 spell_home
 spell_merge
 spell_prepare
