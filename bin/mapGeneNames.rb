@@ -15,10 +15,10 @@ BN = File.basename($0)
 
 case ARGV[0]
 when "-v", "--verbose"
-  @@verbosity = true
+  $verbosity = true
   ARGV.shift
 else
-  @@verbosity = false
+  $verbosity = false
 end
 
 if ARGV.length < 3
@@ -70,7 +70,7 @@ end
 
 ### FUNCTIONS
 def verbose(*msgs)
-  if @@verbosity
+  if $verbosity
     msgs.each { |msg| $stderr.puts msg }
   end
 end
