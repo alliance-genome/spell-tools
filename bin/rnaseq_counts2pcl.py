@@ -151,6 +151,41 @@ def strip_versions(df, mode, verbose=False):
     return df
 
 
+TRANSCRIPT_SUFFIX = r"_(?:mRNA|transcript|tRNA|rRNA|ncRNA|snRNA|snoRNA)$"
+
+
+def strip_suffixes(df, mode, verbose=False):
+    """Strip transcript-type suffixes from IDs, e.g. YPL071C_mRNA -> YPL071C
+    (SGD transcriptome names, as used by Salmon/kallisto indexes built from SGD)."""
+    has = df.index.str.contains(TRANSCRIPT_SUFFIX, regex=True)
+    if mode == "yes" or (mode == "auto" and has.mean() > 0.5):
+        df = df.copy()
+        df.index = df.index.str.replace(TRANSCRIPT_SUFFIX, "", regex=True)
+        df = df.groupby(level=0, sort=False).sum(min_count=1)
+        log(f"stripped transcript suffixes (e.g. _mRNA) from {int(has.sum())} IDs", verbose)
+    return df
+
+
+def clean_sample_names(columns):
+    """Drop tool-generated suffixes/paths from sample names (Salmon quantmerge: ERR458493_quant)."""
+    out = [re.sub(r"(_quant|\.quant\.sf|_counts?|\.counts?|\.genes\.results)$", "", os.path.basename(str(c)))
+           for c in columns]
+    return out if len(set(out)) == len(out) else list(columns)
+
+
+def load_sample_map(path):
+    """Two-column file: COLUMN<tab>TITLE (lines starting with # are ignored)."""
+    m = {}
+    with open_text(path) as fh:
+        for line in fh:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 2:
+                m[parts[0].strip()] = parts[1].strip()
+    return m
+
+
 def detect_input_type(df):
     vals = df.to_numpy(dtype=float)
     vals = vals[~np.isnan(vals)]
@@ -158,7 +193,13 @@ def detect_input_type(df):
         die("count matrix contains no numeric values")
     if (vals < 0).any():
         return "log"
-    if np.allclose(vals, np.round(vals)):
+    nz = vals[vals > 0]
+    int_frac = np.isclose(nz, np.round(nz)).mean() if nz.size else 1.0
+    if int_frac == 1.0:
+        return "counts"
+    # Estimated counts (Salmon NumReads, RSEM expected_count, kallisto est_counts) are mostly
+    # whole numbers; TPM/FPKM values almost never are.
+    if int_frac >= 0.5 and vals.max() >= 50:
         return "counts"
     if vals.max() < 50:
         return "log"
@@ -416,6 +457,8 @@ def main(argv=None):
                    "log = already log-scale (written as-is). Default: auto-detect")
     p.add_argument("--strip-version", choices=["auto", "yes", "no"], default="auto",
                    help="strip Ensembl version suffixes from IDs (default: auto)")
+    p.add_argument("--strip-suffix", choices=["auto", "yes", "no"], default="auto",
+                   help="strip transcript-type suffixes such as _mRNA from IDs (default: auto)")
     mg = p.add_mutually_exclusive_group()
     mg.add_argument("--map", help="SPELL .map file (ALIAS<tab>STD1|STD2...) e.g. from parseEntrezGeneInfo")
     mg.add_argument("--no-map", action="store_true", help="do not map gene IDs")
@@ -433,7 +476,9 @@ def main(argv=None):
                    help="refuse datasets with fewer samples than this (default: 3, as in MissingValues)")
     p.add_argument("--metadata", help="GEO series_matrix or family.soft file for title, PubMed ID, organism, "
                    "and sample titles")
-    p.add_argument("--no-rename", action="store_true", help="keep GSM IDs as column names")
+    p.add_argument("--sample-map", help="two-column file COLUMN<tab>TITLE giving display names for samples "
+                   "(applied after --metadata sample titles)")
+    p.add_argument("--no-rename", action="store_true", help="keep the original column names")
     p.add_argument("--organism", help="organism name for the info file (overrides metadata)")
     p.add_argument("--title", help="dataset title (overrides metadata)")
     p.add_argument("--pmid", help="PubMed ID (overrides metadata)")
@@ -457,6 +502,9 @@ def main(argv=None):
 
     df = read_counts(a.counts, a.gene_col, v)
     df = strip_versions(df, a.strip_version, v)
+    df = strip_suffixes(df, a.strip_suffix, v)
+    if not a.no_rename:
+        df.columns = clean_sample_names(df.columns)
     if df.index.duplicated().any():
         n = df.index.duplicated().sum()
         log(f"summing {n} duplicated gene ID rows", v)
@@ -543,6 +591,10 @@ def main(argv=None):
             meta[k] = getattr(a, k)
     if not meta["platform"]:
         meta["platform"] = "RNA-seq"
+    if a.sample_map:
+        if not os.path.isfile(a.sample_map):
+            die(f"sample map file not found: {a.sample_map}")
+        meta["samples"].update(load_sample_map(a.sample_map))
     if not a.no_rename:
         out.columns = rename_samples(out.columns, meta["samples"])
 

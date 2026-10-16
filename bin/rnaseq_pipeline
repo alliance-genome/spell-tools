@@ -41,7 +41,8 @@ looked up in SPELL_IN using the first match among:
   {ID}*count*.{tsv,txt,csv}[.gz]  (e.g. GEO supplementary files)
 
 If present, {ID}_series_matrix.txt[.gz] or {ID}_family.soft[.gz] in
-SPELL_IN is used for the title, PubMed ID, organism and sample titles.
+SPELL_IN is used for the title, PubMed ID, organism and sample titles,
+and {ID}.samples.tsv (COLUMN<tab>TITLE) for sample display names.
 
 Processing (see rnaseq_counts2pcl.py --help for details):
   1. read counts (plain matrix, featureCounts output, ...)
@@ -231,6 +232,7 @@ for spec in "${LIST[@]}" ; do
   args=(--id "$id" --out-dir "$SPELL_OUT" "${C2P_OPTS[@]}")
   if [ -n "$NOMAP" ] ; then args+=(--no-map) ; else args+=(--map "$MAP") ; fi
   if meta=$(find-metadata "$id") ; then verbose "  metadata: $meta" ; args+=(--metadata "$meta") ; fi
+  [ -r "$SPELL_IN/$id.samples.tsv" ] && args+=(--sample-map "$SPELL_IN/$id.samples.tsv")
   [ -n "$ORG_OPT" ] && [ -z "$meta" ] && args+=(--organism "$ORG_OPT")
   [ -n "$KEEP" ] && args+=(--keep-counts)
   [ "$VERBOSITY" -gt 0 ] && args+=(-v)
