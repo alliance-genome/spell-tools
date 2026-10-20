@@ -399,14 +399,16 @@ def clean(s):
 
 
 def write_pcl(values, path):
-    """PCL layout identical to SeriesFamilyParser output."""
+    """PCL layout as loaded by SPELL (Spell++ ExpressionDataset): YORF/NAME/GWEIGHT header,
+    EWEIGHT row, one row per gene.  Missing values are written as NA, because the
+    Spell++ tokenizer collapses consecutive tabs and an empty cell would shift columns."""
     with open(path, "w") as out:
-        out.write("ID_REF\tIDENTIFIER\tGWEIGHT\t" + "\t".join(clean(c) for c in values.columns) + "\n")
+        out.write("YORF\tNAME\tGWEIGHT\t" + "\t".join(clean(c) for c in values.columns) + "\n")
         out.write("EWEIGHT\t\t" + "\t1" * values.shape[1] + "\n")
         arr = values.to_numpy(dtype=float)
         for gid, row in zip(values.index, arr):
             g = clean(gid).upper()
-            cells = ["" if np.isnan(v) else f"{v:.4f}" for v in row]
+            cells = ["NA" if np.isnan(v) else f"{v:.4f}" for v in row]
             out.write(f"{g}\t{g}\t1\t" + "\t".join(cells) + "\n")
 
 
