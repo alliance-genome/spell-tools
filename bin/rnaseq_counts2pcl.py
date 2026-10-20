@@ -15,7 +15,7 @@ values and no probes, so those stages are replaced by:
                counts for IDs that map to the same gene are summed
   3. filter    keep genes with CPM >= --min-cpm in >= --min-samples samples
   4. normalize TMM (default), upper-quartile, or plain CPM
-  5. log2      log2(CPM + --prior-count)
+  5. log2      log2(CPM + --prior-count)   (skipped with --no-log: linear CPM)
   6. write     {ID}.final.pcl and {ID}.info
 
 Requires: python3, numpy, pandas.  Run with -h for options.
@@ -412,7 +412,7 @@ def write_pcl(values, path):
             out.write(f"{g}\t{g}\t1\t" + "\t".join(cells) + "\n")
 
 
-def write_info(path, file_name, dataset_id, meta, value_type, values):
+def write_info(path, file_name, dataset_id, meta, value_type, values, logged=True):
     arr = values.to_numpy(dtype=float)
     finite = arr[~np.isnan(arr)]
     n_total = finite.size
@@ -424,7 +424,7 @@ def write_info(path, file_name, dataset_id, meta, value_type, values):
            str(int((finite < 0).sum())), str(int((finite > 0).sum())), str(int((finite == 0).sum())),
            str(int(np.isnan(arr).sum())), str(n_total),
            "1",   # #Channels: RNA-seq is single channel
-           "1",   # logged
+           "1" if logged else "0",   # logged
            "0",   # zerosAreMVs
            "NA"]  # MVcutoff
     with open(path, "w") as out:
@@ -484,6 +484,8 @@ def main(argv=None):
                    help="a gene must pass --min-cpm in at least this many samples "
                    "(default: 3, or all samples if fewer)")
     p.add_argument("--prior-count", type=float, default=1.0, help="pseudocount added before log2 (default: 1)")
+    p.add_argument("--no-log", action="store_true",
+                   help="write linear (not log2-transformed) normalized values; the .info file then has logged=0")
     p.add_argument("--min-total-samples", type=int, default=3,
                    help="refuse datasets with fewer samples than this (default: 3, as in MissingValues)")
     p.add_argument("--metadata", help="GEO series_matrix or family.soft file for title, PubMed ID, organism, "
@@ -565,15 +567,27 @@ def main(argv=None):
             log(f"  {s}: library size {int(l)}, norm factor {f:.4f}", v)
             if l < a.warn_lib_size:
                 log(f"  WARNING: {s} has only {int(l)} assigned reads", True)
-        out = np.log2(cpm(filt, eff_lib) + a.prior_count)
-        value_type = {"tmm": "log2 TMM-normalized CPM", "uq": "log2 upper-quartile-normalized CPM",
-                      "cpm": "log2 CPM"}[a.norm]
+        norm_cpm = cpm(filt, eff_lib)
+        value_type = {"tmm": "TMM-normalized CPM", "uq": "upper-quartile-normalized CPM",
+                      "cpm": "CPM"}[a.norm]
+        if a.no_log:
+            out = norm_cpm
+            value_type += " (linear)"
+        else:
+            out = np.log2(norm_cpm + a.prior_count)
+            value_type = "log2 " + value_type
     elif itype == "abundance":
         keep = (df >= a.min_cpm).sum(axis=1) >= min_samples
         filt = df[keep]
-        out = np.log2(filt + a.prior_count)
-        value_type = "log2 abundance (TPM/FPKM)"
+        if a.no_log:
+            out = filt.copy()
+            value_type = "abundance (TPM/FPKM, linear)"
+        else:
+            out = np.log2(filt + a.prior_count)
+            value_type = "log2 abundance (TPM/FPKM)"
     else:
+        if a.no_log:
+            die("--no-log cannot be used with log-scale input (--input-type log)")
         keep = df.notna().sum(axis=1) >= min_samples
         filt = df[keep]
         out = df[keep]
@@ -613,7 +627,7 @@ def main(argv=None):
     pcl = os.path.join(a.out_dir, f"{dsid}.final.pcl")
     info = os.path.join(a.out_dir, f"{dsid}.info")
     write_pcl(out, pcl)
-    write_info(info, os.path.basename(a.counts[0]), dsid, meta, value_type, out)
+    write_info(info, os.path.basename(a.counts[0]), dsid, meta, value_type, out, logged=not a.no_log)
     if a.keep_counts:
         filt.to_csv(os.path.join(a.out_dir, f"{dsid}.filtered_counts.tsv"), sep="\t")
     log(f"wrote {pcl} ({out.shape[0]} genes x {out.shape[1]} samples) and {info}", True)
