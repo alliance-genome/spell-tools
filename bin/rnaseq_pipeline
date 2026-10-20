@@ -39,6 +39,9 @@ looked up in SPELL_IN using the first match among:
   {ID}.counts.tsv[.gz]  {ID}.counts.txt[.gz]  {ID}.counts.csv[.gz]
   {ID}_raw_counts*.tsv.gz         (NCBI-computed GEO RNA-seq counts)
   {ID}*count*.{tsv,txt,csv}[.gz]  (e.g. GEO supplementary files)
+  {ID}_RAW/                       (unpacked GEO {ID}_RAW.tar: one count file per
+                                   sample, e.g. GSMnnn_*.txt.gz; if both X and
+                                   X.gz exist, only X.gz is used)
 
 If present, {ID}_series_matrix.txt[.gz] or {ID}_family.soft[.gz] in
 SPELL_IN is used for the title, PubMed ID, organism and sample titles,
@@ -188,6 +191,17 @@ function find-counts {
            "$SPELL_IN/${id}"[._-]*[Cc]ount*.{tsv,txt,csv}{,.gz} ; do
     if [ -r "$f" ] ; then echo "$f" ; shopt -u nullglob ; return 0 ; fi
   done
+  # Unpacked GEO RAW.tar: one count file per sample
+  if [ -d "$SPELL_IN/${id}_RAW" ] ; then
+    local found=0
+    for f in "$SPELL_IN/${id}_RAW"/*.{tsv,txt,csv,tab,counts}{,.gz} ; do
+      [[ $f != *.gz && -r "$f.gz" ]] && continue
+      [ -r "$f" ] && { echo "$f" ; found=1 ; }
+    done
+    shopt -u nullglob
+    [ $found = 1 ] && return 0
+    return 1
+  fi
   shopt -u nullglob
   return 1
 }
@@ -219,16 +233,18 @@ for spec in "${LIST[@]}" ; do
     id="$spec"
     counts=$(find-counts "$id") || { echo "$BN: skipping $id as no count file was found in $SPELL_IN" ; continue ; }
   fi
+  COUNTS=()   # (no mapfile: macOS ships bash 3.2)
+  while IFS= read -r f ; do [ -n "$f" ] && COUNTS+=("$f") ; done <<< "$counts"
 
   final="$SPELL_OUT/$id.final.pcl"
   if [ -n "$SKIP" -a -r "$final" ] ; then
     echo "Skipping $id as --skip was specified and $id.final.pcl already exists" ; continue
   fi
-  if [ -n "$RESUME" -a -r "$final" -a "$final" -nt "$counts" ] ; then
+  if [ -n "$RESUME" -a -r "$final" -a "$final" -nt "${COUNTS[0]}" ] ; then
     verbose "$BN: $id.final.pcl is uptodate" ; continue
   fi
 
-  verbose "$id: $counts"
+  verbose "$id: ${#COUNTS[@]} count file(s): ${COUNTS[*]}"
   args=(--id "$id" --out-dir "$SPELL_OUT" "${C2P_OPTS[@]}")
   if [ -n "$NOMAP" ] ; then args+=(--no-map) ; else args+=(--map "$MAP") ; fi
   if meta=$(find-metadata "$id") ; then verbose "  metadata: $meta" ; args+=(--metadata "$meta") ; fi
@@ -238,7 +254,7 @@ for spec in "${LIST[@]}" ; do
   [ "$VERBOSITY" -gt 0 ] && args+=(-v)
   meta=
 
-  if ! $PYTHON "$C2P" "${args[@]}" "$counts" 2> "$SPELL_OUT/$id.rnaseq.err" ; then
+  if ! $PYTHON "$C2P" "${args[@]}" "${COUNTS[@]}" 2> "$SPELL_OUT/$id.rnaseq.err" ; then
     echo "$BN: rnaseq_counts2pcl failed for $id; see $SPELL_OUT/$id.rnaseq.err"
     NFAIL=$((NFAIL+1)) ; continue
   fi

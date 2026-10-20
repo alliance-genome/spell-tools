@@ -362,8 +362,12 @@ def _store(meta, key, vals):
         meta["summary"].extend(vals)
     elif key == "!Series_pubmed_id" and not meta["pmid"]:
         meta["pmid"] = first
-    elif key in ("!Series_platform_id", "!Platform_geo_accession") and not meta["platform"]:
-        meta["platform"] = first
+    elif key in ("!Series_platform_id", "!Platform_geo_accession"):
+        ids = [x for x in meta["platform"].split(",") if x]
+        for x in vals:
+            if x and x not in ids:
+                ids.append(x)
+        meta["platform"] = ",".join(ids)
     elif key in ("!Platform_organism", "!Sample_organism_ch1") and not meta["organism"]:
         meta["organism"] = first
     elif key == "!Series_last_update_date" and not meta["date"]:
@@ -375,7 +379,13 @@ def _store(meta, key, vals):
 def rename_samples(columns, sample_titles):
     if not sample_titles:
         return list(columns)
-    names = [sample_titles.get(c, c) for c in columns]
+    def lookup(c):
+        if c in sample_titles:
+            return sample_titles[c]
+        # GEO per-sample supplementary files are named GSMnnn_<anything>
+        m = re.match(r"^(GSM\d+)(?:[_.-]|$)", str(c))
+        return sample_titles.get(m.group(1), c) if m else c
+    names = [lookup(c) for c in columns]
     seen = {}
     for n in names:
         seen[n] = seen.get(n, 0) + 1
