@@ -200,7 +200,10 @@ cmd="#{cmd}/" unless cmd[-1] == "/"[0]
 
 cmd += "KNNImputer -i " + inFileName + " -o " + outFileName + " -k 10 -m 0.7 -d euclidean"
 $stderr.puts cmd
-system cmd
+unless system(cmd) && File.exist?(outFileName)
+  $stderr.puts "#{File.basename($0)}: KNNImputer failed (exit status #{$?.exitstatus.inspect}): #{cmd}"
+  exit 1
+end
 
 #If this file was log transformed, exponentiate it so that probe averaging isn't affected
 if logged == 0

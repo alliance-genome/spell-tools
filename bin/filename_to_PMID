@@ -1,5 +1,6 @@
-#!/bin/sh
+#!/bin/bash
 # peak@princeton.edu 2010.02.19
+# mapping_fix: bash shebang; GSE ID extracted from any pcl filename (GSEnnn.final.pcl, GSEnnnGPLmmm..., GSEnnn_setA...)
 # For SPELL project
 
 # Dependency: This script will normally use $DN/getPMID
@@ -28,7 +29,7 @@ which should consist of lines of the form:
 GEO PMID
 
 where PMID is the Pubmed ID corresponding to the GEO accession code, GEO, or 0.
-It is assumed that the .pcl files have names beginning with the GEO code followed by _.
+The GEO code is taken to be the first GSE{number} in each .pcl filename.
 EOF
   exit
 fi
@@ -58,7 +59,7 @@ function GEO_PMID {
        exit 1
      fi
    fi
-   (cd "$DIR" ; ls *.pcl ) | sed 's,^\([^_]*\)_.*,\1,' | sort -u | $getPMID > $GEO_PMID_FILENAME
+   (cd "$DIR" ; ls *.pcl ) | sed -E 's/^.*(GSE[0-9]+).*$/\1/' | sort -u | $getPMID > $GEO_PMID_FILENAME
    if [ -r $GEO_PMID_FILENAME ] ; then
        GEO_PMID=$GEO_PMID_FILENAME
    else
@@ -82,7 +83,7 @@ fi
 
 for f in `( cd "$DIR" ; ls *.pcl )`
 do
-  geo=`echo "$f" | sed 's,^\([^_]*\)_.*,\1,'`
+  geo=`echo "$f" | sed -E 's/^.*(GSE[0-9]+).*$/\1/'`
   pmid=`grep "^${geo} " "$GEO_PMID" | awk '{print ($2 == "") ? 0 : $2 }'`
   echo "${f}	${pmid}"
 done

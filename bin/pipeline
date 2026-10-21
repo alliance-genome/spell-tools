@@ -13,7 +13,7 @@
 # peak@princeton.edu 2011
 # For help: $0 --help
 
-VERSION=0.1.14
+VERSION=0.1.17
 
 # 0.1.4 - tested on Mac OSX; sometimes redirect stderr to .err file; --skip based on final.pcl
 # 0.1.5 - --resume
@@ -26,6 +26,9 @@ VERSION=0.1.14
 # 0.1.12 - tweaks
 # 0.1.13 - mkdir -p
 # 0.1.14 - avoid misleading messages if SeriesFamilyParser produces null output
+# 0.1.15 - numeric line-count check; step 4 uses $MAP; default map is KEGG_ID_systematic.map built by build_systematic_map
+# 0.1.16 - step 3 (KNN) uses the MissingValues output ($gse.mv.pcl), not $gse.sfp.pcl; skip a dataset that MissingValues discards
+# 0.1.17 - maybe-skip returns a status (maybe-skip || continue) so failed steps are skipped under bash >= 4.4
 
 # Requires the following:
 #  java, javac
@@ -132,7 +135,7 @@ Options:
                      by this script (default: SPELL_DATA/KEGG_ID
                      where KEGG_ID is the KEGG_ID)
   --map PATHNAME  :: the pathname of the gene map file to use (default:
-                     SPELL_OUT/KEGG_ID.map)
+                     SPELL_OUT/KEGG_ID_systematic.map)
   --match GLOB    :: the "glob" expression to be used in the SPELL_IN
                      directory to obtain the filenames to be processed
   --ids PATHNAME  :: the pathname of a file giving the identifiers (ID
@@ -154,8 +157,10 @@ be placed in a single directory.  The fetch_GSE script may be used to
 download selected files, and the select_GSE script may be used to
 select from amongst downloaded GSE files.
 
-If the "map" file cannot be found, an attempt to create it using
-the script parseEntrezGeneInfo will be made.
+If the "map" file cannot be found or is empty, an attempt to create it
+using the script build_systematic_map will be made.  That map translates
+gene names and aliases to systematic (ORF) names using SGD_features.tab.
+(The Entrez-based map can still be built manually with parseEntrezGeneInfo.)
 
 Output Files:
 
@@ -358,7 +363,7 @@ function SeriesFamilyParser {
   # $SPELL_TOOLS/seriesFamilyParser.rb "$in" > "$out"
   # GSE13219 causes "Java heap space" failure with default memory on Mac; 300m is sufficient, 200m is not.
   verbose $JAVA -Xmx2g $JPKG.SeriesFamilyParser "$in" "$out" "$info"
-  $JAVA -Xmx2g $JPKG.SeriesFamilyParser "$in" "$out" "$info" && [[ $(wc -l < "$out") > 2 ]]
+  $JAVA -Xmx2g $JPKG.SeriesFamilyParser "$in" "$out" "$info" && (( $(wc -l < "$out") > 2 ))
   ## $JAVA GeoSeries       "$in" "$out" "$info"
 }
 
@@ -469,7 +474,7 @@ if [ ! -d "$SPELL_IN"  ] ; then die Unable to find input directory $SPELL_IN ; f
 if [ ! -d "$SPELL_OUT" ] ; then mkdir -p "$SPELL_OUT" || die Unable to mkdir $SPELL_OUT ; fi
 
 if [ -z "$MAP" ] ; then
-   MAP="$KEGG_ID.map"
+   MAP="${KEGG_ID}_systematic.map"
 elif [ ! -r "$MAP" -o -d "$MAP" ] ; then
    die "Unable to read specified map file: $MAP"
 else
@@ -524,24 +529,27 @@ if [ "$VERBOSITY" = -1 ] ; then exit ; fi
 safecd "$SPELL_OUT"
 ###################
 
-if [ ! -r "$MAP" ] ; then
+if [ ! -s "$MAP" ] ; then
    echo $BN: attempting to create $MAP ...
-   $ECHO $DN/parseEntrezGeneInfo -v --download "$SPELL_IN" --data .
+   $ECHO $DN/build_systematic_map --download "$SPELL_IN" "$MAP"
 fi
 
-if [ ! -r "$MAP" ] ; then
-    die "Unable to find $MAP"
+if [ ! -s "$MAP" ] ; then
+    die "Unable to find or build $MAP"
 fi
 
 # If $1 then emit it as part of a message; and
-# if $? is non-zero then "continue" (remarkably, it is propagated outside the function!)
+# if $? is non-zero then return 1, so that the caller can write: maybe-skip || continue
+# (A "continue" inside the function only worked in old bash, e.g. macOS's bash 3.2;
+#  bash 4.4 and later report "continue: only meaningful in a loop" and do not skip.)
 function maybe-skip {
   local rc=$?
   if [ -n "$1" -a -s "$1" ] ; then echo "$BN: see $1 for error messages" ; fi
   if [ $rc != 0 ] ; then
     echo "$BN: skipping remaining steps for $gse"
-    continue
+    return 1
   fi
+  return 0
 }
 
 function maybe-remove {
@@ -592,7 +600,7 @@ do
   uptodate --versus "$soft" "$gse.sfp.pcl" "$gse.info" ||\
     execute SeriesFamilyParser "$soft" "$gse.sfp.pcl" "$gse.info"
   ## GeoSeries "$soft" "$gse.GeoSeries.pcl" "$gse.GeoSeries.info" 
-  maybe-skip
+  maybe-skip || continue
 
   if [ -n "$SFP" ] ; then continue ; fi
 
@@ -603,23 +611,29 @@ do
   verbose "#2"
   uptodate --versus "$gse.sfp.pcl" "$gse.mv.pcl" ||\
     execute MissingValues $gse.sfp.pcl
-  maybe-skip
+  maybe-skip || continue
+  # MissingValues writes no output (and still exits 0) when it discards the whole dataset
+  if [ -z "$ECHO" -a ! -s "$gse.mv.pcl" ] ; then
+    echo "$BN: MissingValues produced no $gse.mv.pcl (dataset discarded); skipping remaining steps for $gse"
+    continue
+  fi
 
   verbose "#3"
+  # KNN imputation must start from the MissingValues output, not from $gse.sfp.pcl
   uptodate --versus "$gse.mv.pcl"  "$gse.knn.pcl" ||\
-    execute runKnnImpute $gse.sfp.pcl $gse.info
-  maybe-skip
+    execute runKnnImpute $gse.mv.pcl $gse.info
+  maybe-skip || continue
 
   verbose "#4"
   uptodate --versus "$gse.knn.pcl" "$gse.mapped.pcl" ||\
-    execute mapGeneNames $gse.knn.pcl $KEGG_ID.map 2> "$gse.mapped.pcl.err"
-  maybe-skip "$gse.mapped.pcl.err"
+    execute mapGeneNames $gse.knn.pcl "$MAP" 2> "$gse.mapped.pcl.err"
+  maybe-skip "$gse.mapped.pcl.err" || continue
 
   verbose "#5"
   # agrees with spell.xml (whence -Xmx2g)
   uptodate --versus "$gse.mapped.pcl"  "$gse.averaged.pcl" ||\
     execute $JAVA -Xmx2g $JPKG.MeanGenesThatAgree $gse.mapped.pcl $gse.averaged.pcl 2> $gse.averaged.pcl.err
-  maybe-skip "$gse.averaged.pcl.err"
+  maybe-skip "$gse.averaged.pcl.err" || continue
 
   verbose "#6"
   # collectFinalData.rb might simply mv the input to ${DIR}GSEnnn.final.pcl where DIR is the last argument.
@@ -628,7 +642,7 @@ do
   # verbose $SPELL_TOOLS/collectFinalData.rb  $gse.averaged.pcl $gse.info $SPELL_TOOLS/ ./
   uptodate --versus "$gse.averaged.pcl" "$gse.final.pcl" ||\
     execute $SPELL_TOOLS/collectFinalData.rb  $gse.averaged.pcl $gse.info $SPELL_TOOLS/ ./
-  maybe-skip
+  maybe-skip || continue
 
   if [ -z "$QDAB" ] ; then
      if [ -r "$gse.final.pcl" ] ; then
@@ -642,13 +656,13 @@ do
   # verbose   $SLEIPNIR/Distancer -i $gse.final.pcl -o $gse.dat
   uptodate --versus $gse.final.pcl  "$gse.dat" ||\
     execute $Distancer -i $gse.final.pcl -o $gse.dat
-  maybe-skip
+  maybe-skip || continue
 
   verbose "#8"
   # verbose $Dat2Dab -i $gse.dat -o $gse.qdab
   uptodate --versus "$gse.dat" "$gse.qdab" ||\
     execute $Dat2Dab -i $gse.dat -o $gse.qdab
-  maybe-skip
+  maybe-skip || continue
 
   verbose ... $gse.qdab done
   maybe-remove

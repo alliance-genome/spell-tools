@@ -1,0 +1,90 @@
+#!/bin/bash
+# Build an alias -> systematic-name map from SGD_features.tab
+# for use by mapGeneNames.rb (via the pipeline's --map option).
+#
+# Usage: build_systematic_map [--download DIR] OUTPUT.map
+#
+# Output format: NAME<TAB>SYSTEMATIC_NAME, one line per name (names uppercased).
+# Every systematic name maps to itself, even if it is also listed as an
+# alias of another feature. Precedence: systematic name > standard name
+# > alias. A name is dropped only if it is ambiguous at its best rank
+# (e.g. an alias shared by two ORFs).
+# The map is only installed if it has at least MIN_LINES lines, so a
+# failed download cannot leave an empty map behind.
+
+set -o pipefail
+
+BN=$(basename "$0")
+DN=$(cd "$(dirname "$0")"; pwd)
+DOWNLOAD="$DN/../data/download"
+MIN_LINES=5000
+
+case "$1" in
+  -h | --help )
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  --download )
+    DOWNLOAD="$2"
+    shift 2
+    ;;
+esac
+
+OUT="${1:?usage: $BN [--download DIR] OUTPUT.map}"
+
+SGD="$DOWNLOAD/SGD_features.tab"
+# Confirm this URL on SGD's Downloads page (https://www.yeastgenome.org/downloads):
+SGD_URL="https://downloads.yeastgenome.org/curation/chromosomal_feature/SGD_features.tab"
+
+mkdir -p "$DOWNLOAD" || { echo "$BN: unable to mkdir $DOWNLOAD" >&2; exit 1; }
+
+if [ ! -s "$SGD" ]; then
+  echo "$BN: downloading $SGD_URL ..."
+  if wget -O "$SGD.tmp" "$SGD_URL" && [ -s "$SGD.tmp" ]; then
+    mv "$SGD.tmp" "$SGD"
+  else
+    rm -f "$SGD.tmp"
+    echo "$BN: download of SGD_features.tab failed" >&2
+    exit 1
+  fi
+fi
+
+# SGD_features.tab columns (1-based): 2 = feature type, 4 = systematic name (FN),
+# 5 = standard name (SN), 6 = aliases (|-separated).
+# Same input rules as generate_alias_to_standard_map --exclude, but each name
+# is ranked (1 = FN, 2 = SN, 3 = alias) and only the best rank is kept, so an
+# ORF that also appears as another feature's alias still maps to itself.
+awk -F'\t' '
+  function add(name, target, rank,    k) {
+    k = toupper(name)
+    if (k == "" || k == "-") return
+    if (!(k in best) || rank < best[k]) {          # better rank: replace
+      best[k] = rank; tgt[k] = target; amb[k] = 0
+    } else if (rank == best[k] && tgt[k] != target) {
+      amb[k] = 1                                     # tie at best rank: ambiguous
+    }
+  }
+  $2 == "not physically mapped" { next }
+  $4 != "" {
+    fn = toupper($4)
+    add($4, fn, 1)
+    if ($5 != "") add($5, fn, 2)
+    if ($6 != "") { n = split($6, a, "|"); for (i = 1; i <= n; i++) add(a[i], fn, 3) }
+  }
+  END {
+    for (k in best) if (!amb[k]) print k "\t" tgt[k]
+    for (k in best) if (amb[k]) dropped++
+    printf("build_systematic_map: dropped %d ambiguous names\n", dropped) > "/dev/stderr"
+  }
+' "$SGD" | sort > "$OUT.tmp" \
+  || { rm -f "$OUT.tmp"; echo "$BN: failed to generate map" >&2; exit 1; }
+
+lines=$(wc -l < "$OUT.tmp")
+if (( lines < MIN_LINES )); then
+  echo "$BN: map has only $lines lines (expected >= $MIN_LINES); not installing" >&2
+  rm -f "$OUT.tmp"
+  exit 1
+fi
+
+mv "$OUT.tmp" "$OUT"
+echo "$BN: wrote $OUT ($lines lines)"

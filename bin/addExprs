@@ -269,12 +269,13 @@ fi
 
 setUserPassword "Enter the MySQL userid with authority to upload the data: "
 
-# NOTE: "local" is probably irrelevant in the following MySQL load command:
+# mapping_fix: "load data local" needs --local-infile=1 on the client (else ERROR 1148)
+# and local_infile=ON on the server.
 
 verbose Updating the MySQL database.  This may take a while...
 
 # The following command does not erase the table:
 
 echo "load data local infile '$TMP/expressionTable.txt' into table exprs;" |\
-  mysql -u "$user" -p"$password" "$DATABASE"
+  mysql --local-infile=1 -u "$user" -p"$password" "$DATABASE"
 

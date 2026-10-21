@@ -1,5 +1,6 @@
-#!/bin/sh
+#!/bin/bash
 # peak@princeton.edu 2010.02.12, 2010.10.8
+# mapping_fix: bash shebang (uses bash syntax); https URLs; SuperSeries from the text record
 
 TMP=/tmp/GEO
 
@@ -79,8 +80,8 @@ function PMID {
   local GEO="$1"
   if [ -r "$TMP/$GEO" ] ; then GEOEXISTS=1 ; fi
   if [ ! "$REUSE" -o ! "$GEOEXISTS"  ] ; then
-    wget -q -O "$TMP/$GEO" "http://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?targ=self&form=text&view=brief&acc=$GEO"
-    # HTML: "http://www.ncbi.nlm.nih.gov/projects/geo/query/acc.cgi?acc=$GEO"
+    wget -q --timeout=30 --tries=3 -O "$TMP/$GEO" "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?targ=self&form=text&view=brief&acc=$GEO"
+    # HTML: "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=$GEO"
     rc $? "wget $GEO"
     if [ $rc != 0 ] ; then
 	verbose "removing $TMP/$GEO"
@@ -102,7 +103,8 @@ function superseries {
   if [ -r "$TMP/$GEO.html" ] ; then EXISTS=1 ; fi
    # gds/?term=$GEO"
   if [ ! "$REUSE" -o ! "$EXISTS"  ] ; then
-    wget -q -O "$TMP/$GEO.html" "http://www.ncbi.nlm.nih.gov/projects/geo/query/acc.cgi?acc=$GEO"
+    # mapping_fix: use the plain-text brief record (kept under the .html name so the cleanup below still applies)
+    wget -q --timeout=30 --tries=3 -O "$TMP/$GEO.html" "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?targ=self&form=text&view=brief&acc=$GEO"
     rc $? "wget $GEO.html"
     if [ $rc != 0 ] ; then
       verbose "removing $TMP/$GEO.html"
@@ -110,10 +112,10 @@ function superseries {
       return 
     fi
   fi
-  ANS=`awk '/This SubSeries is part of SuperSeries/, /^<\/table>/' $TMP/$GEO.html |\
-       sed -n 's,^<tr.*>\([A-Z]*[0-9]*\)</a></td>,\1,p'`
+  # mapping_fix: e.g. "!Series_relation = SubSeries of: GSE10950" (one line per SuperSeries)
+  ANS=$(grep '^!Series_relation = SubSeries of:' "$TMP/$GEO.html" | sed 's/.*SubSeries of: *//' | tr -d '\r')
   if [ ! "$EXISTS" -a ! "$REUSE" ] ; then rm "$TMP/$GEO.html" ; fi
-  if [ -z $ANS ] ; then
+  if [ -z "$ANS" ] ; then
       return
   fi
   verbose "examining superseries: $ANS"

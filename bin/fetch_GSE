@@ -316,7 +316,7 @@ verbose TERM="$TERM"
 function UIDS {
   # GEO Datasets return the "GDS ID"
   wget $NV $QUIET -O "$OUT" \
-    "http://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gds&term=$TERM&retmax=10000"
+    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=gds&term=$TERM&retmax=10000"
 
   fgrep "<Id>" $OUT | fgrep "</Id>" | sed -e 's/[	 ]*<Id>\([0-9]*\).*/\1/' | sort -n > $OUT.sorted
 }
@@ -355,7 +355,7 @@ function map {
     # then grep for /geo/query/acc.cgi?acc=GSE27539 or some such
 
     # -nv is good too
-    wget -q -O $TMP/out "http://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=gds&id=$ID&report=docsum&retmode=text"
+    wget -q -O $TMP/out "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=gds&id=$ID&report=docsum&retmode=text"
     # grep for: 1: GSE27539
     ACCESSION=$(grep GSE $TMP/out | grep record | sed 's/.*\(GSE[0-9]*\) .*/\1/')
     verbose $ID $ACCESSION
@@ -386,10 +386,17 @@ function download {
     echo "$BN: unable to mkdir $DOWNLOAD"
     exit $rc
   fi
-  while read -r accession ; do
+  local num geofold
+  while read -r accession etc ; do
     if [ -z "$accession" -o "${accession:0:1}" = "#" ] ; then continue ; fi
-    # -A SPEC == --acclist SPEC
-    wget $NV $QUIET -N -P "$DOWNLOAD" -A.soft.gz "ftp://ftp.ncbi.nih.gov/pub/geo/DATA/SOFT/by_series/$accession/${accession}_family.soft.gz"
+    # mapping_fix: current GEO layout, e.g.
+    #   https://ftp.ncbi.nlm.nih.gov/geo/series/GSE262nnn/GSE262043/soft/GSE262043_family.soft.gz
+    # (series below GSE1000 are in GSEnnn)
+    num=${accession#GSE}
+    if (( num < 1000 )) ; then geofold=GSEnnn ; else geofold="${accession%???}nnn" ; fi
+    wget $NV $QUIET -N -P "$DOWNLOAD" \
+      "https://ftp.ncbi.nlm.nih.gov/geo/series/$geofold/$accession/soft/${accession}_family.soft.gz" \
+      || echo "$BN: download failed for $accession" >&2
   done
 }
 
