@@ -205,6 +205,20 @@ unless system(cmd) && File.exist?(outFileName)
   exit 1
 end
 
+# Newer Sleipnir versions (e.g. FunctionLab/sleipnir 8c4bcf8, 2022) write the PCL header
+# row but no EWEIGHT row. The rest of the pipeline (the loop below, mapGeneNames.rb,
+# MeanGenesThatAgree) expects line 2 to be EWEIGHT, so put it back.
+knnLines = File.readlines(outFileName, mode: "rb")
+if knnLines.length > 1 && knnLines[1].split("\t")[0].to_s.upcase != "EWEIGHT"
+  ew = File.open(inFileName, "rb") { |f| f.gets; f.gets }
+  unless ew && ew.split("\t")[0].to_s.upcase == "EWEIGHT"
+    ew = "EWEIGHT\t\t" + ("\t1" * (knnLines[0].chomp.split("\t").length - 3)) + "\n"
+  end
+  knnLines.insert(1, ew)
+  File.binwrite(outFileName, knnLines.join)
+  verbose("#{BN}: added the EWEIGHT row that KNNImputer did not write")
+end
+
 #If this file was log transformed, exponentiate it so that probe averaging isn't affected
 if logged == 0
 	fout = File.open(argv3, "w")
