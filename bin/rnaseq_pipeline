@@ -1,0 +1,275 @@
+#!/bin/bash
+
+# RNA-seq counterpart of bin/pipeline.
+# License: Creative Commons Attribution-NonCommerical-ShareAlike 3.0 Unported (CC BY-NC-SA 3.0)
+# See http://creativecommons.org/licenses/by-nc/3.0/
+# For help: $0 --help
+
+VERSION=0.1.0
+
+# Requires:
+#   python3 with numpy and pandas
+#   bin/rnaseq_counts2pcl.py
+#   Sleipnir Distancer and Dat2Dab only if --qdab is given
+
+VERBOSITY=0
+ORGANISM="Saccharomyces cerevisiae"
+DEFAULT_KEGG_ID=sce
+
+BN=$(basename "$0")
+DN=$(cd "$(dirname "$0")"; pwd)
+DNUP=$(cd "$DN/.." ; pwd)
+SPELL_TOOLS="$DN"
+SPELL_DATA="$DNUP/data"
+DEFAULT_SPELL_IN="$SPELL_DATA/download"
+PYTHON=${PYTHON:-python3}
+C2P="$SPELL_TOOLS/rnaseq_counts2pcl.py"
+
+function help {
+cat <<EOF
+Syntax: $BN [OPTIONS] [ID|FILENAME] ...
+
+This script runs the SPELL data processing pipeline for RNA-seq
+gene-level count matrices, one dataset at a time.  It is the RNA-seq
+counterpart of "pipeline", which processes microarray GSE SOFT files.
+
+For each dataset ID (e.g. GSE123 or GSE123_set1) the count matrix is
+looked up in SPELL_IN using the first match among:
+
+  {ID}.counts.tsv[.gz]  {ID}.counts.txt[.gz]  {ID}.counts.csv[.gz]
+  {ID}_raw_counts*.tsv.gz         (NCBI-computed GEO RNA-seq counts)
+  {ID}*count*.{tsv,txt,csv}[.gz]  (e.g. GEO supplementary files)
+  {ID}_RAW/                       (unpacked GEO {ID}_RAW.tar: one count file per
+                                   sample, e.g. GSMnnn_*.txt.gz; if both X and
+                                   X.gz exist, only X.gz is used)
+
+If present, {ID}_series_matrix.txt[.gz] or {ID}_family.soft[.gz] in
+SPELL_IN is used for the title, PubMed ID, organism and sample titles,
+and {ID}.samples.tsv (COLUMN<tab>TITLE) for sample display names.
+
+Processing (see rnaseq_counts2pcl.py --help for details):
+  1. read counts (plain matrix, featureCounts output, ...)
+  2. map gene IDs to standard IDs with the KEGG_ID.map file; IDs mapping
+     to the same gene are summed, ambiguous IDs are dropped
+  3. keep genes with CPM >= MIN_CPM in >= MIN_SAMPLES samples
+  4. TMM normalization (or --norm uq|cpm)
+  5. log2(CPM + 1)
+  6. write {ID}.final.pcl and {ID}.info to SPELL_OUT
+  7. optionally (--qdab) run Distancer and Dat2Dab
+
+The microarray-only stages (SeriesFamilyParser, MissingValues,
+KNNImputer, MeanGenesThatAgree, DivLogNorm) are not needed: counts have
+no missing values or probes, and the output is already log-transformed.
+The {ID}.final.pcl and {ID}.info files have the same layout as those
+produced by "pipeline", so the downstream SPELL tools work unchanged.
+
+Examples:
+  $BN --in counts_dir GSE123 GSE456
+  $BN --in counts_dir --match "GSE*_raw_counts*.tsv.gz" --kegg hsa --map hsa.map
+  $BN --ids ID_LIST --nomap --norm cpm
+
+Options:
+  -h | --help       :: this help
+  -v | --verbose    :: verbose
+  --kegg KEGG_ID    :: KEGG organism ID (default: $DEFAULT_KEGG_ID)
+  --in SPELL_IN     :: directory holding the count files (default: $DEFAULT_SPELL_IN)
+  --out SPELL_OUT   :: output directory (default: SPELL_DATA/KEGG_ID)
+  --map PATHNAME    :: gene map file (default: SPELL_OUT/KEGG_ID.map; if it does not
+                       exist, parseEntrezGeneInfo is used to create it, as in "pipeline")
+  --nomap           :: do not map gene IDs
+  --match GLOB      :: process all files in SPELL_IN matching GLOB
+  --ids PATHNAME    :: file listing the IDs to process
+  --skip            :: skip an ID if {ID}.final.pcl already exists
+  --resume          :: skip an ID if {ID}.final.pcl is newer than its count file
+  --qdab            :: also run Distancer and Dat2Dab to produce {ID}.qdab
+  --keep            :: keep {ID}.filtered_counts.tsv (and the .dat file if --qdab)
+  --norm METHOD     :: tmm (default), uq, or cpm
+  --min-cpm X       :: expression filter threshold (default: 1)
+  --min-samples N   :: samples that must pass --min-cpm (default: 3)
+  --input-type T    :: auto (default), counts, abundance (TPM/FPKM), or log
+  --no-log          :: write linear normalized values instead of log2 (logged=0 in .info)
+  --organism NAME   :: organism name for the .info file when no GEO metadata is
+                       available (default: $ORGANISM if KEGG_ID is sce)
+
+Version: $BN $VERSION
+EOF
+}
+
+C2P_OPTS=()
+
+while [ "$1" ]
+do case "$1" in
+     -h | --help ) help ; exit ;;
+     -v | --verbose ) VERBOSITY=1 ; shift ;;
+     --kegg* ) KEGG_ID="$2" ; shift 2 ;;
+     --in ) SPELL_IN="$2" ; shift 2 ;;
+     --out ) SPELL_OUT="$2" ; shift 2 ;;
+     --map ) MAP="$2" ; shift 2 ;;
+     --nomap | --no-map ) NOMAP=1 ; shift ;;
+     --match ) GLOB="$2" ; shift 2 ;;
+     --ids ) IDS="$2" ; shift 2 ;;
+     --skip ) SKIP=1 ; shift ;;
+     --resume ) RESUME=1 ; shift ;;
+     --qdab ) QDAB=1 ; shift ;;
+     --keep ) KEEP=1 ; shift ;;
+     --organism ) ORG_OPT="$2" ; shift 2 ;;
+     --no-log ) C2P_OPTS+=("$1") ; shift ;;
+     --norm | --min-cpm | --min-samples | --input-type )
+          C2P_OPTS+=("$1" "$2") ; shift 2 ;;
+     -* ) echo "$BN: unknown option $1" >&2 ; exit 1 ;;
+     *  ) break ;;
+   esac
+done
+
+function die { echo "$BN: $*" >&2 ; exit 1 ; }
+function verbose { if [ "$VERBOSITY" -gt 0 ] ; then echo "$@" ; fi ; }
+function absolute { ( cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")" ) ; }
+
+[ -r "$C2P" ] || die "cannot find $C2P"
+$PYTHON -c "import numpy, pandas" 2> /dev/null || die "$PYTHON with numpy and pandas is required"
+
+KEGG_ID=${KEGG_ID:-$DEFAULT_KEGG_ID}
+SPELL_IN=${SPELL_IN:-$DEFAULT_SPELL_IN}
+SPELL_OUT=${SPELL_OUT:-$SPELL_DATA/$KEGG_ID}
+if [ -z "$ORG_OPT" -a "$KEGG_ID" = sce ] ; then ORG_OPT="$ORGANISM" ; fi
+
+[ -d "$SPELL_IN" ] || die "Unable to find input directory $SPELL_IN"
+mkdir -p "$SPELL_OUT" || die "Unable to mkdir $SPELL_OUT"
+SPELL_IN=$(cd "$SPELL_IN"; pwd)
+SPELL_OUT=$(cd "$SPELL_OUT"; pwd)
+
+if [ -n "$QDAB" ] ; then
+  Distancer=$(which Distancer 2> /dev/null) || { [ -x "$SPELL_TOOLS/Distancer" ] && Distancer="$SPELL_TOOLS/Distancer"; } || die "Unable to find Distancer"
+  Dat2Dab=$(which Dat2Dab 2> /dev/null)     || { [ -x "$SPELL_TOOLS/Dat2Dab" ] && Dat2Dab="$SPELL_TOOLS/Dat2Dab"; }       || die "Unable to find Dat2Dab"
+fi
+
+# Gene map
+if [ -z "$NOMAP" ] ; then
+  if [ -n "$MAP" ] ; then
+    [ -r "$MAP" -a ! -d "$MAP" ] || die "Unable to read specified map file: $MAP"
+    MAP=$(absolute "$MAP")
+  else
+    MAP="$SPELL_OUT/$KEGG_ID.map"
+    if [ ! -r "$MAP" ] ; then
+      echo "$BN: attempting to create $MAP ..."
+      (cd "$SPELL_OUT" && "$DN/parseEntrezGeneInfo" -v --download "$SPELL_IN" --data . --kegg_id "$KEGG_ID")
+    fi
+    [ -r "$MAP" ] || die "Unable to find $MAP (use --map PATHNAME or --nomap)"
+  fi
+fi
+
+# Build the list of specs
+LIST=()
+if [ -n "$GLOB" ] ; then
+  [ $# = 0 ] || die "the --match option cannot be specified together with IDs"
+  shopt -s nullglob
+  for f in "$SPELL_IN"/$GLOB ; do LIST+=("$f") ; done
+  shopt -u nullglob
+  [ ${#LIST[@]} -gt 0 ] || die "no matching files in $SPELL_IN/$GLOB"
+elif [ -n "$IDS" ] ; then
+  [ $# = 0 ] || die "the --ids option cannot be specified together with IDs"
+  [ -r "$IDS" ] || die "ids file $IDS was not found"
+  while read -r spec etc ; do LIST+=("$spec") ; done < "$IDS"
+else
+  LIST=("$@")
+fi
+[ ${#LIST[@]} -gt 0 ] || die "nothing to do; see $BN --help"
+
+if [ "$VERBOSITY" -gt 0 ] ; then
+cat <<EOF
+SPELL_IN=$SPELL_IN
+SPELL_OUT=$SPELL_OUT
+MAP=${MAP:-(none)}
+KEGG_ID=$KEGG_ID
+EOF
+fi
+
+# Find the count file for an ID; echo its pathname
+function find-counts {
+  local id="$1" f
+  shopt -s nullglob
+  for f in "$SPELL_IN/$id".counts.{tsv,txt,csv}{,.gz} \
+           "$SPELL_IN/${id}"_raw_counts*.tsv.gz \
+           "$SPELL_IN/${id}"[._-]*[Cc]ount*.{tsv,txt,csv}{,.gz} ; do
+    if [ -r "$f" ] ; then echo "$f" ; shopt -u nullglob ; return 0 ; fi
+  done
+  # Unpacked GEO RAW.tar: one count file per sample
+  if [ -d "$SPELL_IN/${id}_RAW" ] ; then
+    local found=0
+    for f in "$SPELL_IN/${id}_RAW"/*.{tsv,txt,csv,tab,counts}{,.gz} ; do
+      [[ $f != *.gz && -r "$f.gz" ]] && continue
+      [ -r "$f" ] && { echo "$f" ; found=1 ; }
+    done
+    shopt -u nullglob
+    [ $found = 1 ] && return 0
+    return 1
+  fi
+  shopt -u nullglob
+  return 1
+}
+
+function find-metadata {
+  local id="${1%%_*}" f
+  for f in "$SPELL_IN/${1}_series_matrix.txt"{,.gz} "$SPELL_IN/${id}_series_matrix.txt"{,.gz} \
+           "$SPELL_IN/${1}_family.soft"{,.gz} "$SPELL_IN/${id}_family.soft"{,.gz} ; do
+    if [ -r "$f" ] ; then echo "$f" ; return 0 ; fi
+  done
+  return 1
+}
+
+NOK=0 ; NFAIL=0
+for spec in "${LIST[@]}" ; do
+  [ -z "$spec" -o "${spec:0:1}" = "#" ] && continue
+
+  if [ -f "$spec" ] ; then
+    counts=$(absolute "$spec")
+  elif [ -f "$SPELL_IN/$spec" ] ; then
+    counts="$SPELL_IN/$spec"
+  else
+    counts=
+  fi
+  if [ -n "$counts" ] ; then
+    b=$(basename "$counts")
+    if [[ $b =~ ^(GSE[0-9]+(GPL[0-9]+)?(_set[A-Za-z0-9]+)?) ]] ; then id="${BASH_REMATCH[1]}" ; else id="${b%%[._]*}" ; fi
+  else
+    id="$spec"
+    counts=$(find-counts "$id") || { echo "$BN: skipping $id as no count file was found in $SPELL_IN" ; continue ; }
+  fi
+  COUNTS=()   # (no mapfile: macOS ships bash 3.2)
+  while IFS= read -r f ; do [ -n "$f" ] && COUNTS+=("$f") ; done <<< "$counts"
+
+  final="$SPELL_OUT/$id.final.pcl"
+  if [ -n "$SKIP" -a -r "$final" ] ; then
+    echo "Skipping $id as --skip was specified and $id.final.pcl already exists" ; continue
+  fi
+  if [ -n "$RESUME" -a -r "$final" -a "$final" -nt "${COUNTS[0]}" ] ; then
+    verbose "$BN: $id.final.pcl is uptodate" ; continue
+  fi
+
+  verbose "$id: ${#COUNTS[@]} count file(s): ${COUNTS[*]}"
+  args=(--id "$id" --out-dir "$SPELL_OUT" "${C2P_OPTS[@]}")
+  if [ -n "$NOMAP" ] ; then args+=(--no-map) ; else args+=(--map "$MAP") ; fi
+  if meta=$(find-metadata "$id") ; then verbose "  metadata: $meta" ; args+=(--metadata "$meta") ; fi
+  [ -r "$SPELL_IN/$id.samples.tsv" ] && args+=(--sample-map "$SPELL_IN/$id.samples.tsv")
+  [ -n "$ORG_OPT" ] && [ -z "$meta" ] && args+=(--organism "$ORG_OPT")
+  [ -n "$KEEP" ] && args+=(--keep-counts)
+  [ "$VERBOSITY" -gt 0 ] && args+=(-v)
+  meta=
+
+  if ! $PYTHON "$C2P" "${args[@]}" "${COUNTS[@]}" 2> "$SPELL_OUT/$id.rnaseq.err" ; then
+    echo "$BN: rnaseq_counts2pcl failed for $id; see $SPELL_OUT/$id.rnaseq.err"
+    NFAIL=$((NFAIL+1)) ; continue
+  fi
+  [ "$VERBOSITY" -gt 0 ] && cat "$SPELL_OUT/$id.rnaseq.err"
+
+  if [ -n "$QDAB" ] ; then
+    ( cd "$SPELL_OUT" && "$Distancer" -i "$id.final.pcl" -o "$id.dat" && "$Dat2Dab" -i "$id.dat" -o "$id.qdab" ) \
+      || { echo "$BN: Distancer/Dat2Dab failed for $id" ; NFAIL=$((NFAIL+1)) ; continue ; }
+    [ -z "$KEEP" ] && /bin/rm -f "$SPELL_OUT/$id.dat"
+  fi
+  verbose "... $id done"
+  NOK=$((NOK+1))
+done
+
+echo "$BN: $NOK dataset(s) processed, $NFAIL failed; output in $SPELL_OUT"
+[ $NFAIL = 0 ]
