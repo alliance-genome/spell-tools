@@ -546,7 +546,7 @@ def main(argv=None):
         alias, targets = load_map(a.map)
         if itype == "log":
             # summing is wrong on log scale: average instead, as MeanGenesThatAgree would
-            mapped = map_ids(2 ** df, alias, targets, a.keep_ambiguous, v)
+            mapped = map_ids(np.power(2.0, df.astype(float)), alias, targets, a.keep_ambiguous, v)
             n_per = map_ids(df.notna().astype(float), alias, targets, a.keep_ambiguous, False)
             df = np.log2(mapped / n_per.replace(0, np.nan))
         else:
