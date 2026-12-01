@@ -184,9 +184,25 @@ if [ -z "$SPELL_DATASETS_SUPPLEMENT" ] ; then
   exit 1
 fi
 
+# mapping_fix: use create_expression_table.jar (the packaged CreateExpressionTable that the
+# full reload uses) when it exists; otherwise fall back to compiled classes in GeneralSPELL/src.
+# Set CET_JAR to point at a jar somewhere else.
+if [ -z "$CET_JAR" ] ; then
+  for j in "$SPELL_HOME/bin/create_expression_table.jar" "$DN/create_expression_table.jar" ; do
+    if [ -r "$j" ] ; then CET_JAR="$j" ; break ; fi
+  done
+fi
+if [ -n "$CET_JAR" ] ; then
+  CET_CHECK="$CET_JAR"
+  CET_CP="$CET_JAR"
+else
+  CET_CHECK="$SPELL_HOME/GeneralSPELL/src/CreateExpressionTable.class"
+  CET_CP="$SPELL_HOME/GeneralSPELL/src"
+fi
+
 for f in "$SPELL_HOME/spell_web/config/config.txt" \
          "$SPELL_DATASETS_SUPPLEMENT" \
-         "$SPELL_HOME/GeneralSPELL/src/CreateExpressionTable.class"
+         "$CET_CHECK"
 do
   if [ ! -r "$f" ] ; then
     echo "$BN: file not found: $f"
@@ -233,8 +249,16 @@ fi
 
 for f in `cat $TMP/files`
 do
-  grep '	'"$f"'$' $SPELL_HOME/spell_web/config/dataset_list.txt >> $TMP/dataset_list.txt
+  # mapping_fix: exact (not regex) match, and stop if a file is missing or listed twice
+  n=`awk -F'	' -v f="$f" '$2 == f' $SPELL_HOME/spell_web/config/dataset_list.txt | tee -a $TMP/dataset_list.txt | wc -l`
+  if [ "$n" -ne 1 ] ; then
+    echo "$BN: $f is in dataset_list.txt $n times (expected 1); upload its metadata once and Recreate Info Files" >&2
+    error=1
+  fi
 done
+if [ "$error" ] ; then
+  exit 1
+fi
 
 if [ "$QUERY" = 1 ] ; then
   setUserPassword "Enter the MySQL userid with authority to view the data: "
@@ -248,12 +272,16 @@ awk -F' ' 'BEGIN {tab="	"}
    {print $1 tab $2 tab "'"$TMP/dataset_list.txt"'" tab $4}' $SPELL_HOME/spell_web/config/config.txt > $TMP/config.txt
 
 
-cd "$SPELL_HOME/GeneralSPELL/src"
 if [ -z "$ECHO" ] ; then
-  verbose java $Xmx CreateExpressionTable $TMP/config.txt ...
-  java $Xmx CreateExpressionTable $TMP/config.txt > $TMP/expressionTable.txt
+  verbose java $Xmx -cp "$CET_CP" CreateExpressionTable $TMP/config.txt ...
+  java $Xmx -cp "$CET_CP" CreateExpressionTable $TMP/config.txt > $TMP/expressionTable.txt 2> $TMP/java.log
+  # CreateExpressionTable exits 0 even on errors, so check its log and output
+  if grep -q 'ERROR' $TMP/java.log || [ ! -s $TMP/expressionTable.txt ] ; then
+    echo "$BN: CreateExpressionTable failed; see $TMP/java.log" >&2
+    exit 1
+  fi
 else
-  echo java $Xmx CreateExpressionTable $TMP/config.txt ...
+  echo java $Xmx -cp "$CET_CP" CreateExpressionTable $TMP/config.txt ...
 fi
 
 verbose Generated:
