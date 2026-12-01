@@ -15,10 +15,10 @@ BN = File.basename($0)
 
 case ARGV[0]
 when "-v", "--verbose"
-  @@verbosity = true
+  $verbosity = true
   ARGV.shift
 else
-  @@verbosity = false
+  $verbosity = false
 end
 
 if ARGV.length < 3
@@ -70,7 +70,7 @@ end
 
 ### FUNCTIONS
 def verbose(*msgs)
-  if @@verbosity
+  if $verbosity
     msgs.each { |msg| $stderr.puts msg }
   end
 end
@@ -158,6 +158,8 @@ if org != nil && orgs[org] != nil
 			fout.puts line
 		else
 			parts = line.upcase.split("\t")
+			# mapping_fix: some platforms (e.g. Agilent GPL16244) write unnamed genes as "ORF:YCR061W"
+			parts[1] = parts[1].sub(/\AORF:\s*/, "") if parts[1]
 			if map[parts[1]] != nil
 				for name in map[parts[1]].to_a.sort
 					fout.print name + "\t" + name

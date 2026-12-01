@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""
+check_scale - flag GEO datasets whose values may not end up on a log scale
+              in the SPELL pipeline's .final.pcl files.
+
+Usage:
+  check_scale [--info DIR] SOFT_FILE_OR_DIR ...
+
+  SOFT_FILE_OR_DIR  GSE*_family.soft or .soft.gz files, or directories containing them
+  --info DIR        directory holding the pipeline's GSEnnn.info files (optional).
+                    When given, the pipeline's own decisions (logged, #Channels,
+                    zerosAreMVs, MVcutoff) are read from there; otherwise they are
+                    estimated from the SOFT file with the same rules SeriesFamilyParser uses.
+
+Output (tab-separated, one row per dataset):
+  dataset  verdict  GEO_channels  pipe_channels  pipe_logged  min  median  max
+  pct_neg  pct_zero  description  reasons
+
+verdict is OK or CHECK. Exit status is 1 if any dataset is CHECK, else 0.
+
+Why this matters:
+  The pipeline decides "already logged" only from max(VALUE) <= 100.  Data it
+  thinks are logged are copied to .final.pcl unchanged; data it thinks are not
+  logged are log2-transformed by DivLogNorm (negatives -> -log2(-x), zeros ->
+  log2(0.001)).  SPELL correlates genes within each dataset, so log2 vs log10
+  or centring does not matter, but linear data that are never logged, or
+  negatives/zeros that DivLogNorm distorts, do.
+
+Fixing a flagged dataset:
+  If a dataset is linear but the pipeline will not log it, set the "logged"
+  column (column 22) of GSEnnn.info to 0 and rerun the pipeline from the
+  missing-value step (delete GSEnnn.mv.pcl and later files and use --resume).
+"""
+
+import gzip
+import os
+import re
+import sys
+from array import array
+from glob import glob
+
+# .info column indexes (0-based), as written by SeriesFamilyParser.createInfoFile
+INFO_DATASET = 1
+INFO_CHANNELS_GUESS = 20   # "#Channels"
+INFO_LOGGED = 21           # "logged"
+INFO_ZEROS_MV = 22         # "zerosAreMVs"
+INFO_MV_CUTOFF = 23        # "MVcutoff"
+
+LOG_WORDS = re.compile(
+    r"\blog\s*-?\s*(2|10|e)\b|\blog2|\blog10|\bln\b|log[- ]?ratio|log[- ]?transform|"
+    r"logarithm|\b(gc)?rma\b|\blog\b|\bm[- ]?values?\b",
+    re.I)
+LINEAR_WORDS = re.compile(
+    r"\bmas ?5|non[- ]?log|not log|un-?logged|\blinear\b|raw (signal|intensit)|\bcounts?\b",
+    re.I)
+
+
+def open_text(path):
+    if path.endswith(".gz"):
+        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
+    return open(path, encoding="utf-8", errors="replace")
+
+
+def dataset_id(path):
+    name = os.path.basename(path)
+    return re.sub(r"_family\.soft(\.gz)?$", "", name)
+
+
+def read_soft(path):
+    """Return (values, geo_channels, descriptions) for one SOFT file."""
+    values = array("d")
+    channels = set()
+    descriptions = []
+    value_descs = []
+    seen = set()
+    in_table = False
+    value_col = None
+    with open_text(path) as fh:
+        for line in fh:
+            line = line.rstrip("\r\n")
+            if in_table:
+                if line.startswith("!sample_table_end"):
+                    in_table = False
+                    continue
+                if value_col is None:            # header row of the sample table
+                    cols = [c.strip().upper() for c in line.split("\t")]
+                    value_col = cols.index("VALUE") if "VALUE" in cols else -1
+                    continue
+                if value_col < 0:
+                    continue
+                parts = line.split("\t")
+                if value_col < len(parts):
+                    try:
+                        v = float(parts[value_col])
+                    except ValueError:
+                        continue
+                    if v == v and v not in (float("inf"), float("-inf")):
+                        values.append(v)
+                continue
+            if line.startswith("!sample_table_begin"):
+                in_table, value_col = True, None
+            elif line.startswith("!Sample_channel_count"):
+                channels.add(line.split("=", 1)[-1].strip())
+            elif line.startswith("#VALUE") or line.startswith("!Sample_data_processing"):
+                text = line.split("=", 1)[-1].strip()
+                if text and text not in seen:
+                    seen.add(text)
+                    # list "#VALUE" descriptions first: they describe the VALUE column itself
+                    if line.startswith("#VALUE"):
+                        value_descs.append(text)
+                    else:
+                        descriptions.append(text)
+    return values, ",".join(sorted(channels)) or "?", value_descs + descriptions
+
+
+def read_info(info_dir, ds):
+    path = os.path.join(info_dir, ds + ".info")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) > INFO_MV_CUTOFF and parts[INFO_DATASET] == ds:
+                return parts
+    return None
+
+
+def quantile(sorted_vals, q):
+    if not sorted_vals:
+        return float("nan")
+    i = min(len(sorted_vals) - 1, max(0, int(round(q * (len(sorted_vals) - 1)))))
+    return sorted_vals[i]
+
+
+def pipeline_decisions(vals, n_neg, n_pos, n_zero, info):
+    """Return (channels, logged, zeros_mv, mv_cutoff) as the pipeline would use them."""
+    if info is not None:
+        try:
+            ch = int(float(info[INFO_CHANNELS_GUESS]))
+            logged = int(float(info[INFO_LOGGED]))
+            zeros_mv = int(float(info[INFO_ZEROS_MV]))
+        except ValueError:
+            ch = logged = zeros_mv = None
+        try:
+            cutoff = float(info[INFO_MV_CUTOFF])
+        except ValueError:
+            cutoff = None
+        if None not in (ch, logged, zeros_mv):
+            return ch, logged, zeros_mv, cutoff, "info"
+    # Same rules as SeriesFamilyParser.createInfoFile (estimated from raw sample values)
+    mn, mx = vals[0], vals[-1]
+    ch = 1 if (n_neg == 0 or n_pos / n_neg > 7.5) else 2
+    logged = 0 if mx > 100 else 1
+    zeros_mv = 1 if n_zero > 0 else 0   # approximation: SOFT values have no blank "missing" count here
+    cutoff = None
+    if ch == 1:
+        if logged == 1:
+            cutoff = 0.0
+        elif mn > -500:
+            cutoff = 2.0
+    return ch, logged, zeros_mv, cutoff, "estimated"
+
+
+def assess(path, info_dir):
+    ds = dataset_id(path)
+    raw, geo_ch, descs = read_soft(path)
+    if len(raw) == 0:
+        return dict(ds=ds, verdict="CHECK", geo_ch=geo_ch, ch="", logged="", mn="", med="", mx="",
+                    pneg="", pzero="", desc="; ".join(descs)[:80],
+                    reasons=["no numeric VALUE data in the SOFT file (data may be supplementary only)"])
+    vals = sorted(raw)
+    n = len(vals)
+    n_neg = sum(1 for v in vals if v < 0)
+    n_zero = sum(1 for v in vals if v == 0)
+    n_pos = n - n_neg - n_zero
+    mn, mx = vals[0], vals[-1]
+    med, p99 = quantile(vals, 0.5), quantile(vals, 0.99)
+    info = read_info(info_dir, ds) if info_dir else None
+    ch, logged, zeros_mv, cutoff, source = pipeline_decisions(vals, n_neg, n_pos, n_zero, info)
+
+    desc = " | ".join(descs)
+    says_log = bool(LOG_WORDS.search(desc))
+    says_linear = bool(LINEAR_WORDS.search(desc)) and not says_log
+
+    reasons = []
+    if logged == 1:
+        # Pipeline will copy values unchanged.
+        if n_neg == 0 and 0.25 <= med <= 4 and p99 / max(med, 1e-9) > 3:
+            reasons.append("all values positive, median %.2f with a long upper tail: looks like UNLOGGED "
+                           "ratios, which the pipeline will NOT log-transform (set logged=0)" % med)
+        elif says_linear:
+            reasons.append("description suggests linear values, but max <= 100 so the pipeline will NOT "
+                           "log-transform them")
+        if n_neg > 0 and p99 > 30:
+            reasons.append("negative values with a large range (99th pct %.1f) is unusual for log data" % p99)
+        if cutoff is not None and cutoff == 0 and n_neg / n > 0.05:
+            reasons.append("treated as 1-channel logged data, so values < 0 (%.0f%% of values) will be set "
+                           "missing" % (100.0 * n_neg / n))
+    else:
+        # Pipeline will log2-transform with DivLogNorm.
+        if says_log:
+            reasons.append("description mentions log values, but max %.1f > 100 so the pipeline will "
+                           "log-transform them again" % mx)
+        kept_neg = sum(1 for v in vals if v < 0 and (cutoff is None or v >= cutoff))
+        kept_zero = 0 if zeros_mv else n_zero
+        if cutoff is not None and cutoff > 0:
+            kept_zero = 0
+        if kept_neg:
+            reasons.append("%d negative values will become -log2(-x) (sign-flipped for |x| < 1)" % kept_neg)
+        if kept_zero:
+            reasons.append("%d zero values will become log2(0.001) = -9.97" % kept_zero)
+
+    return dict(ds=ds, verdict="CHECK" if reasons else "OK", geo_ch=geo_ch, ch=ch, logged=logged,
+                mn="%.3g" % mn, med="%.3g" % med, mx="%.3g" % mx,
+                pneg="%.1f" % (100.0 * n_neg / n), pzero="%.1f" % (100.0 * n_zero / n),
+                desc=(descs[0] if descs else "")[:60],
+                reasons=reasons, source=source)
+
+
+def main(argv):
+    info_dir = None
+    paths = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-h", "--help"):
+            print(__doc__)
+            return 0
+        if a == "--info":
+            info_dir = argv[i + 1]
+            i += 2
+            continue
+        paths.append(a)
+        i += 1
+    if not paths:
+        print(__doc__)
+        return 2
+
+    files = []
+    for p in paths:
+        if os.path.isdir(p):
+            files += sorted(glob(os.path.join(p, "*_family.soft")) + glob(os.path.join(p, "*_family.soft.gz")))
+        else:
+            files.append(p)
+
+    cols = ["dataset", "verdict", "GEO_channels", "pipe_channels", "pipe_logged", "min", "median", "max",
+            "pct_neg", "pct_zero", "description", "reasons"]
+    print("\t".join(cols))
+    flagged = 0
+    for f in files:
+        r = assess(f, info_dir)
+        flagged += r["verdict"] == "CHECK"
+        print("\t".join(str(x) for x in (r["ds"], r["verdict"], r["geo_ch"], r["ch"], r["logged"], r["mn"],
+                                          r["med"], r["mx"], r["pneg"], r["pzero"], r["desc"],
+                                          "; ".join(r["reasons"]))))
+    print("%d of %d datasets flagged CHECK" % (flagged, len(files)), file=sys.stderr)
+    return 1 if flagged else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

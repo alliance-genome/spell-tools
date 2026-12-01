@@ -10,14 +10,14 @@
 
 BN = File.basename($0)
 
-@@verbosity = false
+$verbosity = false
 
 jopt="-Xmx1g"
 
 while ARGV[0] =~ /^-/
   case ARGV[0]
   when "-v", "--verbose"
-    @@verbosity = true
+    $verbosity = true
     ARGV.shift
   when /^-Xmx/
     jopt=ARGV[0]
@@ -63,7 +63,7 @@ end
 
 ### FUNCTIONS
 def verbose(*msgs)
-  if @@verbosity
+  if $verbosity
     msgs.each { |msg| $stderr.puts msg }
   end
 end

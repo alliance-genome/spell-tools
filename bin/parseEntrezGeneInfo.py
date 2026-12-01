@@ -143,8 +143,8 @@ org2taxID = {
 Print usage description
 """
 def usage():
-    print """
-Usage: python parseEntrezGeneInfo.py [options]\n
+    print("""
+Usage: python3 parseEntrezGeneInfo.py [options]\n
 
 Required:
     -i FILENAME    Specify gene_info FILENAME for the organism.
@@ -157,7 +157,7 @@ Optional:
     -t TYPE        Specify a gene type to filter genes against (e.g. protein-encoding) 
     -h             Display command line options.
 
-"""
+""")
 
 """
 Parse command line arguments. See the usage() output for the currently supported command
@@ -171,9 +171,9 @@ def parseArgs(argv):
     
     try:
         opts, args = getopt.getopt(argv, "hi:o:k:a:d:t:")
-    except getopt.GetoptError, err:
+    except getopt.GetoptError as err:
         # print help information and exit:
-        print str(err)
+        print(str(err))
         usage()
         sys.exit(2)
     
@@ -197,16 +197,16 @@ def parseArgs(argv):
         else:
             raise Exception("Unhandled option")
     
-    if not args.has_key('geneInfoFile'):
-        print 'Gene info file is not specified'
+    if 'geneInfoFile' not in args:
+        print('Gene info file is not specified')
         usage()
         sys.exit(2)
-    if not args.has_key('outputDirectory'):
-        print 'Output directory is not specified'
+    if 'outputDirectory' not in args:
+        print('Output directory is not specified')
         usage()
         sys.exit(2)
-    if not args.has_key('keggID'):
-        print 'KEGG ID is not specified'
+    if 'keggID' not in args:
+        print('KEGG ID is not specified')
         usage()
         sys.exit(2)
             
@@ -227,21 +227,22 @@ if __name__ == '__main__':
     synonym2ids = {}
     
     dbXrefFilter = None
-    if args.has_key('dbXrefFilter'):
+    if 'dbXrefFilter' in args:
         dbXrefFilter = args['dbXrefFilter'].upper()
-    
-    if not org2taxID.has_key(args['keggID']):    
+
+    if args['keggID'] not in org2taxID:
         raise Exception("Taxonomy ID not found for organism: %s" % (args['keggID']))
     orgTaxID = org2taxID[args['keggID']]
     
     typeFilter = None
-    if args.has_key('type'):
+    if 'type' in args:
         typeFilter = args['type'].upper()
-    
+
     #
     # Read and parse gene_info file
     #
-    inputFile = open(args['geneInfoFile'])
+    # Python 3: NCBI files are UTF-8; replace any undecodable bytes rather than failing
+    inputFile = open(args['geneInfoFile'], encoding='utf-8', errors='replace')
     geneNamesFile = open(os.path.join(args['outputDirectory'], args['keggID'] + '_gene_names.tab'), 'w')
     lineCnt = 0
     taxIDMismatch = 0
@@ -251,6 +252,10 @@ if __name__ == '__main__':
         if line == '':
             break
         
+        # Skip the "#tax_id ..." header line and blank lines, in case an unfiltered file is given
+        if line.startswith('#') or line.strip() == '':
+            continue
+
         lineCnt += 1
         # See above for file format
         parts = line.split('\t')
@@ -285,12 +290,12 @@ if __name__ == '__main__':
             if type.find(typeFilter) == -1: # Not found
                 continue
                 
-        if id2symbol.has_key(geneID):
+        if geneID in id2symbol:
             raise Exception('Error: multiple entries with gene ID: %s' % (geneID))
-                
-        if symbol2id.has_key(geneSymbol):
+
+        if geneSymbol in symbol2id:
             #raise Exception('Error: multiple entries with gene symbol: %s' % (geneSymbol))
-            print 'Error on line %d: multiple entries with gene symbol: %s' % (lineCnt, geneSymbol)
+            print('Error on line %d: multiple entries with gene symbol: %s' % (lineCnt, geneSymbol))
             duplicateSymbols += 1
             duplicateIDRemap[geneID] = symbol2id[geneSymbol]
             continue
@@ -299,26 +304,26 @@ if __name__ == '__main__':
         id2symbol[geneID] = geneSymbol    
         symbol2id[geneSymbol] = geneID
         
-        for s in synonyms:        
-            if synonym2ids.has_key(s):
+        for s in synonyms:
+            if s in synonym2ids:
                 synonym2ids[s].append(geneID)
             else:
                 synonym2ids[s] = [geneID]
 
         for s in dbSynonyms:
-            if synonym2ids.has_key(s):
+            if s in synonym2ids:
                 synonym2ids[s].append(geneID)
             else:
                 synonym2ids[s] = [geneID]
 
         if symbolSystematic != '-' and symbolSystematic != '':
-            if synonym2ids.has_key(symbolSystematic):
+            if symbolSystematic in synonym2ids:
                 synonym2ids[symbolSystematic].append(geneID)
             else:
                 synonym2ids[symbolSystematic] = [geneID]
 
         if systematic != '-' and systematic != '':
-            if synonym2ids.has_key(systematic):
+            if systematic in synonym2ids:
                 synonym2ids[systematic].append(geneID)
             else:
                 synonym2ids[systematic] = [geneID]
@@ -329,9 +334,9 @@ if __name__ == '__main__':
     #
     # Read and parse alias files 
     #
-    if args.has_key('synonymFiles'):
+    if 'synonymFiles' in args:
         for sfn in args['synonymFiles']:
-            sf = open(sfn)
+            sf = open(sfn, encoding='utf-8', errors='replace')
             while 1:
                 line = sf.readline()
                 if line == '':
@@ -342,7 +347,7 @@ if __name__ == '__main__':
                 geneName = parts[0].strip().upper()
                 for geneID in parts[1:]:                
                     # All gene names are treaded as synonyms
-                    if synonym2ids.has_key(geneName):
+                    if geneName in synonym2ids:
                         synonym2ids[geneName].append(geneID.strip().upper())
                     else:
                         synonym2ids[geneName] = [geneID.strip().upper()]
@@ -364,41 +369,42 @@ if __name__ == '__main__':
     
     for a in synonym2ids:        
         # Ignore alias with same name as a symbol
-        if symbol2id.has_key(a):
+        if a in symbol2id:
             sameAsSymbol += 1
             continue
         # Ignore alias that maps to multiple gene IDs
         if len(synonym2ids[a]) > 1:
             multipleMappings += 1
             continue
-        
+
         synonymID = synonym2ids[a][0]
         # Ignore alias that does not map to a valid entrez ID
-        if not id2symbol.has_key(synonymID):
-            if duplicateIDRemap.has_key(synonymID):
+        if synonymID not in id2symbol:
+            if synonymID in duplicateIDRemap:
                 synonymID = duplicateIDRemap[synonymID]
             else:
                 invalidID += 1
-                print 'Invalid gene ID for synonym %s: %s' % (a, synonym2ids[a][0]) 
+                print('Invalid gene ID for synonym %s: %s' % (a, synonym2ids[a][0]))
                 continue
-            
-        mapFile.write('%s\t%s\n' % (a, synonym2ids[a][0]))
-        synonym2IDFile.write('%s\t%s\n' % (a, synonym2ids[a][0]))
+
+        # mapping_fix: write synonymID (which may have been remapped above), not synonym2ids[a][0]
+        mapFile.write('%s\t%s\n' % (a, synonymID))
+        synonym2IDFile.write('%s\t%s\n' % (a, synonymID))
         mapped += 1
-         
-    print 'Total unique gene IDs and symbols: %d of %d' % (len(symbol2id), lineCnt)
-    print '\tDuplicate symbols: %d' % (duplicateSymbols)
-    print '\tTaxonomy ID mismatch for: %s genes' % (taxIDMismatch)
-         
-    print 'Mapped %d synonyms of %d'  % (mapped, len(synonym2ids))    
-    print '\tSame name as a symbol: %d' % (sameAsSymbol)
-    print '\tMaps to multiple gene IDs: %d' % (multipleMappings)
-    print '\tInvalid gene ID: %d' % (invalidID) 
+
+    print('Total unique gene IDs and symbols: %d of %d' % (len(symbol2id), lineCnt))
+    print('\tDuplicate symbols: %d' % (duplicateSymbols))
+    print('\tTaxonomy ID mismatch for: %s genes' % (taxIDMismatch))
+
+    print('Mapped %d synonyms of %d'  % (mapped, len(synonym2ids)))
+    print('\tSame name as a symbol: %d' % (sameAsSymbol))
+    print('\tMaps to multiple gene IDs: %d' % (multipleMappings))
+    print('\tInvalid gene ID: %d' % (invalidID))
     mapFile.close()
     synonym2IDFile.close()
-    
-    geneIDs = symbol2id.keys()
-    geneIDs.sort()
+
+    # Note: as in the original, these files list the keys of symbol2id (gene symbols), despite the name
+    geneIDs = sorted(symbol2id.keys())
         
     geneIDsFile = open(os.path.join(args['outputDirectory'], args['keggID'] + '_gene_ids.txt'), 'w')            
     geneListFile = open(os.path.join(args['outputDirectory'], args['keggID'] + '_gene_list.txt'), 'w')

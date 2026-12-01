@@ -1,0 +1,105 @@
+Processing RNA-seq datasets for SPELL
+=====================================
+
+How the test files PRJEB5348.final.pcl and PRJEB5348.info were generated
+with the RNA-seq tools on the "rnaseq" branch of spell-tools (commit 62b953a).
+
+
+Data
+----
+Schurch et al. 2016, RNA 22:839-851 (PMID 27022035), ENA project PRJEB5348.
+Subset: 3 wild-type and 3 snf2 deletion samples.
+
+Counts: merged Salmon count matrix from the public GitHub project
+https://github.com/CallmeFeb/yeast-rnaseq-pipeline (commit d1466fb),
+file data/processed/combined_matrix.tsv. These are Salmon estimated read
+counts (salmon quantmerge -c numreads), 6,571 genes x 6 samples, with IDs
+like YPL071C_mRNA and columns like ERR458493_quant.
+
+
+Step 1. Get the count matrix
+----------------------------
+  git clone --depth 1 https://github.com/CallmeFeb/yeast-rnaseq-pipeline
+  mkdir -p rnaseq_test/in
+  cp yeast-rnaseq-pipeline/data/processed/combined_matrix.tsv \
+     rnaseq_test/in/PRJEB5348.counts.tsv
+
+
+Step 2. Write the sample-name file
+----------------------------------
+Two tab-separated columns: original column name, display name. These become
+the column headers in the PCL file. The WT/snf2 labels come from the
+project's README (the mutants have zero SNF2 reads).
+
+  printf "ERR458493\tWT rep1 (ERR458493)\nERR458494\tWT rep2 (ERR458494)\nERR458495\tWT rep3 (ERR458495)\nERR458500\tsnf2 rep1 (ERR458500)\nERR458501\tsnf2 rep2 (ERR458501)\nERR458502\tsnf2 rep3 (ERR458502)\n" \
+    > rnaseq_test/in/PRJEB5348.samples.tsv
+
+
+Step 3. Run the conversion
+--------------------------
+  cd rnaseq_test
+  SPELL_TOOLS=~/Projects/SPELL/spell-tools    # checked out on the rnaseq branch
+  python3 $SPELL_TOOLS/bin/rnaseq_counts2pcl.py \
+    --id PRJEB5348 --no-map \
+    --organism "Saccharomyces cerevisiae" \
+    --platform "RNA-seq (Salmon quant, SGD R64-1-1 transcriptome)" \
+    --title "Wild-type vs snf2 deletion, 3 replicates each (subset of Schurch et al. 2016)" \
+    --pmid 27022035 \
+    --sample-map in/PRJEB5348.samples.tsv \
+    --out-dir out -v \
+    in/PRJEB5348.counts.tsv
+
+The Python script was called directly because the batch driver cannot pass
+a title or PubMed ID for data that are not from GEO. The batch driver,
+
+  $SPELL_TOOLS/bin/rnaseq_pipeline --in in --out out --nomap PRJEB5348
+
+gives identical expression values; only the title, PubMed ID and platform
+fields in the .info file are blank.
+
+What the script does:
+  1. Read the table. About 84% of the non-zero values are whole numbers, so
+     the table is treated as estimated counts, not TPM.
+  2. Clean the IDs: strip "_mRNA" from 6,560 IDs (YPL071C_mRNA -> YPL071C)
+     and "_quant" from the column names.
+  3. Gene mapping: skipped (--no-map) because the IDs are already systematic
+     names.
+  4. Filter: keep genes with at least 1 count per million in at least 3
+     samples (6,220 of 6,571 kept).
+  5. Normalize: TMM (edgeR's library-size method). Factors were about 0.87
+     for wild type and 1.16 for snf2.
+  6. Transform: log2(normalized CPM + 1).
+  7. Drop genes with zero variance (none here).
+  8. Write PRJEB5348.final.pcl in the same layout SeriesFamilyParser
+     produces: ID_REF / IDENTIFIER / GWEIGHT header, an EWEIGHT row, then
+     one row per gene.
+  9. Write PRJEB5348.info with the same 24 columns as the microarray
+     pipeline: logged=1, #Channels=1, zerosAreMVs=0, MVcutoff=NA; value range
+     0-15.26.
+
+
+Step 4. Checks
+--------------
+  - Knockout: SNF2 (YOR290C) is about 7.4 in all three wild-type samples and
+    0 in all three mutants.
+  - Replicates: correlation is 0.97-0.98 within each group and about 0.93
+    between groups.
+  - Normalization: TMM factors match DESeq size factors computed from the
+    same counts.
+  - Fold changes: mutant-vs-wild-type log2 fold changes correlate 0.974 with
+    the project's PyDESeq2 results (results/dge_all_genes.csv).
+  - Downstream tool: collectFinalData.rb reads the .info file, sees the data
+    are already log-transformed, and passes the PCL through unchanged.
+
+
+For a real dataset
+------------------
+  - If the IDs are gene names rather than systematic names, build a map with
+    build_systematic_map and pass --map sce_systematic.map instead of
+    --no-map.
+  - For a GEO series, put GSEnnn_series_matrix.txt.gz next to the counts.
+    The script then takes the title, PubMed ID, organism and sample titles
+    from that file, so --title, --pmid, --organism and --sample-map are not
+    needed.
+  - Run rnaseq_counts2pcl.py --help or rnaseq_pipeline --help for all
+    options.

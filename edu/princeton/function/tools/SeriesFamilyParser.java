@@ -61,7 +61,8 @@ public class SeriesFamilyParser {
 		// List of keywords used to detect the gene names column number (in prioritized order)                
 		//keywords.put("ngn",  {"ORF", "GB_ACC", "GENOME_ACC", "RANGE_GB", "GB_LIST", "Gene_ID", "CLONE_ID", "Genename", "GENE_NAME", "Common Name", "Gene Symbol", "GENE_SYMBOL"});
 		// Conservative list
-		keywords.put("Gene names", new String[] {"GENE_SYMBOL", "GENE SYMBOL", "GENE_NAME", "GENE NAME", "GENE ID", "ORF", "DDB"});		
+		// mapping_fix: ORF (systematic name) first, so probes without a gene symbol are not dropped
+		keywords.put("Gene names", new String[] {"ORF", "GENE_SYMBOL", "GENE SYMBOL", "GENE_NAME", "GENE NAME", "GENE ID", "DDB"});
 		//keywords.put("Gene names", new String[] {"GENE_SYMBOL", "GENE SYMBOL", "ORF", "GB_ACC", "GENOME_ACC", "RANGE_GB", "GB_LIST", "DDB"});
 		// List of keywords used to detect the sample probe ID    
 		keywords.put("Sample probe ID",  new String[] {"ID_REF"});    
@@ -539,8 +540,12 @@ public class SeriesFamilyParser {
 		String[] geneArr = genes.toArray(new String[genes.size()]);
 		Arrays.sort(geneArr);
 		for (String gene: geneArr) {
+			// mapping_fix: keep the original key; 'gene' may be changed below,
+			// but the sample values are stored under the original key.
+			String key = gene;
 		        //peak per larsab: do not set gene=gene.toUpperCase() just yet
-			String geneParts[] = gene.split(",");
+			// mapping_fix: also split on "///" (Affymetrix) and ";"
+			String geneParts[] = gene.split("\\s*(,|///|;)\\s*");
 			// TODO: how to handle this situation?
 			if (geneParts.length > 1) {				
 				gene = geneParts[0];
@@ -559,7 +564,7 @@ public class SeriesFamilyParser {
 			//peak per larsab: toUpperCase only on output:
 			fout.print(gene.toUpperCase() + "\t" + gene.toUpperCase() + "\t1");
 			for (int i = 0; i < sampArr.length; i++) {
-				String val = samples.get(sampArr[i]).get(gene);
+				String val = samples.get(sampArr[i]).get(key);
 				//peak: handle "null"
 				if (val == null || "NULL".equals(val.toUpperCase()) ) {
 					fout.print("\t");

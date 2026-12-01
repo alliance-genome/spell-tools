@@ -7,7 +7,7 @@
 # peak@princeton.edu 2011
 # For help: $0 --help
 
-# Requires: python and $DN/parseEntrezGeneInfo.py
+# Requires: python3 and $DN/parseEntrezGeneInfo.py
 
 VERSION=0.1.1
 
@@ -205,11 +205,13 @@ fi
 function maybe_wget {
   if [ -r "$GIZ" ] ; then touch -r "$GIZ" "$GIZ.timestamp" ; fi
   if [ -n "$REFRESH" -o ! -r "$GIZ" ] ; then
-    $ECHO wget -N -P "$DOWNLOAD" ftp://ftp.ncbi.nlm.nih.gov/gene/DATA/gene_info.gz
-    if [ $? = 0 ] ; then
+    # mapping_fix: https, and stop if the download fails (otherwise an empty map is produced)
+    if $ECHO wget -N -P "$DOWNLOAD" https://ftp.ncbi.nlm.nih.gov/gene/DATA/gene_info.gz ; then
       if [ ! -r "$GIZ.timestamp" -o "$GIZ" -nt "$GIZ.timestamp" ] ; then
 	  NEWER=1
       fi
+    else
+      die "download of gene_info.gz failed"
     fi
   fi
 }
@@ -231,7 +233,8 @@ if [ ! -r "$GENE_INFO" -o -n "$REFRESH" -o -n "$NEWER" ] ; then
    touch -r "$DOWNLOAD/gene_info.gz" "$GENE_INFO"
 fi
 
-$ECHO python "$DN/parseEntrezGeneInfo.py" -i "$GENE_INFO" -o "$DATA" -k "$KEGG_ID"
+$ECHO python3 "$DN/parseEntrezGeneInfo.py" -i "$GENE_INFO" -o "$DATA" -k "$KEGG_ID" \
+  || die "parseEntrezGeneInfo.py failed"
 
 if [ -z "$KEEP" ] ; then
     /bin/rm "$GENE_INFO"

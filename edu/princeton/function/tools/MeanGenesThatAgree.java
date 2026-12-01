@@ -185,7 +185,12 @@ public class MeanGenesThatAgree {
 			dRet /= Math.sqrt(dDX);
 		if (dDY != 0)
 			dRet /= Math.sqrt(dDY);
-		dRet = (float) Math.log((1 + dRet) / (1 - dRet));
+		// Keep the Fisher transform finite: two different genes with identical values
+		// (e.g. YOL013W-A/B, which share a probe) have r = 1 and would give Infinity,
+		// which made the background mean Infinity and the cutoff NaN, so that every
+		// multi-probe gene was discarded.
+		double r = Math.max(-0.999999, Math.min(0.999999, (double) dRet));
+		dRet = (float) Math.log((1 + r) / (1 - r));
 		return dRet;
 
 		// return 0;
@@ -327,11 +332,16 @@ public class MeanGenesThatAgree {
 	public int num_bins;
 
 	public static float Mean(float[] fArray) {
+		// Mean of the finite values only (a NaN from a gene with missing values must not
+		// turn the whole mean, and so the agreement cutoff, into NaN)
 		float fMean = 0;
+		int n = 0;
 		for (int i = 0; i < fArray.length; i++)
-			fMean += fArray[i];
-		fMean /= fArray.length;
-		return fMean;
+			if (!Float.isNaN(fArray[i]) && !Float.isInfinite(fArray[i])) {
+				fMean += fArray[i];
+				n++;
+			}
+		return n > 0 ? fMean / n : Float.NaN;
 	}
 
 	/**
