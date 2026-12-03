@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Saccharomyces Genome Database (SGD). See LICENSE.
+#
 # SPELL-tools container: everything needed to run the SPELL data-processing tools in
 # this repository, for both microarray and RNA-seq data:
 #   - microarray pipeline (bin/pipeline): Java JDK, Ruby, and Sleipnir's KNNImputer,

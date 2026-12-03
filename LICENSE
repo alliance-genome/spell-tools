@@ -1,0 +1,61 @@
+SPELL-tools contains files under different licenses.
+
+==============================================================================
+1. MIT License: files written for SPELL-tools in 2026
+==============================================================================
+
+The following files are licensed under the MIT License below:
+
+  bin/rnaseq_counts2pcl.py
+  bin/rnaseq_pipeline
+  bin/build_systematic_map
+  bin/check_scale
+  docker/ (all files)
+  docs/ (all files)
+  README.md
+  LICENSE (this file)
+  Processing_RNA-seq_datasets.txt
+
+These files carry the line "SPDX-License-Identifier: MIT" where the file format
+allows a comment.
+
+MIT License
+
+Copyright (c) 2026 Saccharomyces Genome Database (SGD)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+2. All other files: original terms
+==============================================================================
+
+All other files are part of the original SPELL-tools (written 2005-2011 at
+Princeton University by Matt Hibbs, Peter Koppstein and others), including the
+changes made to them since. They remain under the terms stated in each file:
+
+  - Files with a Creative Commons notice are licensed under the Creative Commons
+    Attribution-NonCommercial-ShareAlike 3.0 Unported License (CC BY-NC-SA 3.0),
+    https://creativecommons.org/licenses/by-nc-sa/3.0/
+    As that license requires, changes made to these files are distributed under
+    the same license.
+
+  - Files without a license notice remain under the copyright of their original
+    authors. No additional license is granted for them here.
+
+Copyright notices for these files are given in the files themselves.

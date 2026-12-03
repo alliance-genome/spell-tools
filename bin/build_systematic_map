@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Saccharomyces Genome Database (SGD). See LICENSE.
 # Build an alias -> systematic-name map from SGD_features.tab
 # for use by mapGeneNames.rb (via the pipeline's --map option).
 #

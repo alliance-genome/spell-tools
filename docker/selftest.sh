@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Saccharomyces Genome Database (SGD). See LICENSE.
 # selftest.sh: check that the SPELL-tools container works. Uses only made-up data that
 # the script generates itself, so it needs no downloads and no other files.
 #
