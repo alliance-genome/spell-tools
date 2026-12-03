@@ -105,6 +105,16 @@ docker/                           container definition, run script, self-test
 docs/                             guides
 ```
 
+## History
+
+SPELL-tools was written in 2011 at Princeton University by Peter Koppstein, for
+preparing GEO datasets for SPELL. It was originally kept in a Mercurial repository on
+Bitbucket (Atlassian). That repository no longer exists. The code was imported to
+GitHub with its full commit history, probably around 2018, and moved to the
+yeastgenome organization in 2026. The `refs/import/...` references on GitHub are
+left over from that import. Changes since 2011 are listed in
+[`CHANGELOG.md`](CHANGELOG.md).
+
 ## Citation and license
 
 If you use SPELL, please cite: Hibbs MA, Hess DC, Myers CL, Huttenhower C, Li K,
