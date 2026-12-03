@@ -128,7 +128,7 @@ search of large microarray compendia.* Bioinformatics 2007;23(20):2692–2699.
 
 SPELL-tools contains files under different licenses; see [`LICENSE`](LICENSE).
 
-- **Code written in 2026** is licensed under the MIT License, copyright Saccharomyces
+- **Files written in 2026** is licensed under the MIT License, copyright Saccharomyces
   Genome Database (SGD): the RNA-seq scripts (`bin/rnaseq_counts2pcl.py`,
   `bin/rnaseq_pipeline`), `bin/build_systematic_map`, `bin/check_scale`, `docker/`,
   `docs/`, `README.md` and `Processing_RNA-seq_datasets.txt`. These files are marked
