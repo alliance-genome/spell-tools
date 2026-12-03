@@ -1,4 +1,4 @@
-# spell-tools container: everything needed to run the SPELL data-processing tools in
+# SPELL-tools container: everything needed to run the SPELL data-processing tools in
 # this repository, for both microarray and RNA-seq data:
 #   - microarray pipeline (bin/pipeline): Java JDK, Ruby, and Sleipnir's KNNImputer,
 #     Distancer and Dat2Dab
@@ -6,7 +6,7 @@
 #   - optional (--build-arg WITH_SALMON=1): Salmon and NCBI sra-tools, for quantifying
 #     raw RNA-seq reads
 #
-# The spell-tools code is NOT copied into the image. It is used from your checkout,
+# The SPELL-tools code is NOT copied into the image. It is used from your checkout,
 # which docker/spell-docker mounts at /spell-tools (see docker/README.md).
 #
 # Build (from the docker/ folder):
@@ -44,7 +44,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         default-mysql-client \
     && rm -rf /var/lib/apt/lists/*
 
-# Build only the three Sleipnir tools spell-tools uses and install them on PATH
+# Build only the three Sleipnir tools SPELL-tools uses and install them on PATH
 # (bin/pipeline finds KNNImputer with `which`), then remove the source tree.
 RUN git clone "${SLEIPNIR_REPO}" /tmp/sleipnir \
     && cd /tmp/sleipnir \
@@ -98,7 +98,7 @@ RUN printf '%s\n' '#!/bin/sh' \
         'exec "$@"' > /usr/local/bin/spell-entrypoint \
     && chmod 0755 /usr/local/bin/spell-entrypoint
 
-# /spell-tools = your spell-tools checkout, /work = your data folder (both mounted at
+# /spell-tools = your SPELL-tools checkout, /work = your data folder (both mounted at
 # run time by docker/spell-docker). bin/ of the checkout comes first on PATH, so
 # `pipeline`, `rnaseq_pipeline`, `fetch_GSE`, ... can be run by name.
 ENV SPELL_TOOLS=/spell-tools \

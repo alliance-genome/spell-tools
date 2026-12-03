@@ -1,6 +1,6 @@
-# spell-tools in Docker
+# SPELL-tools in Docker
 
-A container with everything needed to run the spell-tools data-processing scripts,
+A container with everything needed to run the SPELL-tools data-processing scripts,
 for both microarray and RNA-seq data, on any machine with Docker (macOS on Apple
 Silicon or Intel, Linux, Windows with WSL 2).
 
@@ -13,7 +13,7 @@ Silicon or Intel, Linux, Windows with WSL 2).
 | wget, curl, mysql client | downloads (`fetch_GSE`, ...), `addExprs`/`deleteExprs` | Ubuntu packages |
 | Salmon, sra-tools | quantifying raw RNA-seq reads (optional) | only with `--build-arg WITH_SALMON=1` |
 
-The spell-tools code itself is **not** in the image. `docker/spell-docker` shares your
+The SPELL-tools code itself is **not** in the image. `docker/spell-docker` shares your
 checkout with the container, so it always runs the branch you have checked out, and
 code changes need no rebuild.
 
@@ -77,7 +77,7 @@ spell-tools/docker/spell-docker env SELFTEST_OUT=/work/spell-selftest /spell-too
 
 | Container | Your machine |
 |---|---|
-| `/spell-tools` | this spell-tools checkout (the folder above `docker/`) |
+| `/spell-tools` | this SPELL-tools checkout (the folder above `docker/`) |
 | `/work` | your data folder: `$SPELL_DATA` if set, otherwise the current folder |
 
 The command runs in the container folder that matches your current folder, and
@@ -196,7 +196,7 @@ docker save spell-tools:latest | gzip > spell-tools-image.tar.gz
 docker load < spell-tools-image.tar.gz    # on the other machine (same CPU type)
 ```
 
-The image contains only the tools listed above. No data or spell-tools code is
+The image contains only the tools listed above. No data or SPELL-tools code is
 inside it. An image built on Apple Silicon (arm64) runs natively only on arm64
 machines; build on the target machine, or use `docker buildx build --platform
 linux/amd64`, for Intel/AMD hosts.

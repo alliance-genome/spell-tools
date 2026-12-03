@@ -1,8 +1,8 @@
 #!/bin/bash
-# spell-docker: run a command in the spell-tools container.
+# spell-docker: run a command in the SPELL-tools container.
 #
 # Two folders are shared with the container:
-#   /spell-tools  this spell-tools checkout (the folder above docker/), so the container
+#   /spell-tools  this SPELL-tools checkout (the folder above docker/), so the container
 #                 runs whatever branch you have checked out
 #   /work         your data folder: SPELL_DATA if set, otherwise the current folder
 #
@@ -23,7 +23,7 @@
 
 IMAGE="${SPELL_IMAGE:-spell-tools:latest}"
 
-# spell-tools checkout = parent of the folder this script is in (symlinks resolved)
+# SPELL-tools checkout = parent of the folder this script is in (symlinks resolved)
 src="${BASH_SOURCE[0]}"
 while [ -h "$src" ] ; do
   dir=$(cd -P "$(dirname "$src")" && pwd)
