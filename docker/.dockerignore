@@ -1,0 +1,3 @@
+# The image is built from the Dockerfile alone; nothing else in this folder is sent to Docker.
+*
+!Dockerfile
