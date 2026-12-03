@@ -8,9 +8,12 @@ Releases have not been numbered so far. Two old git tags mark points in the 2011
 (`Combination`, 2011-07-05, and `Automated_Excision`, 2011-08-04). See
 [Versioning](#versioning) at the end for a suggested numbering from here on.
 
-## [Unreleased]
+## [Unreleased] 
+- nothing yet
 
-Work on the `docker` branch.
+## [2.1.0] - 2026-12-03
+** the Docker container and documentation (minor version: new features,
+  nothing changed for existing users)
 
 ### Added
 - `docker/`: a container with everything SPELL-tools needs for both the microarray
@@ -26,7 +29,7 @@ Work on the `docker` branch.
   documentation
 - `CHANGELOG.md` (this file): the "News" list from the old `README`
 
-## 2026-12-01: RNA-seq support, gene mapping, current GEO access, pipeline fixes
+## [2.0.0] - 2026-12-01: RNA-seq support, gene mapping, current GEO access, pipeline fixes
 
 Merged into `master` as pull request #1 (`7c095de`, from branch `mapping_fix`).
 
@@ -81,7 +84,7 @@ Merged into `master` as pull request #1 (`7c095de`, from branch `mapping_fix`).
   cutoff NaN, so that every multi-probe gene was discarded (about 1 run in 20 for
   GSE111075). The cutoff now stays finite.
 
-## 2011 (original development)
+## [1.0.0] - 2011 (original development)
 
 - **2011.07.31:** The following are now supported:
   - splitting of GSE files by platform (`split-gse-by-platform`)
