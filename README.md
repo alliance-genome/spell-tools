@@ -95,6 +95,7 @@ SPELL instance's gene list. See
 | [`docs/adapting-to-other-organisms.md`](docs/adapting-to-other-organisms.md) | gene maps, organism options, yeast defaults |
 | [`Processing_RNA-seq_datasets.txt`](Processing_RNA-seq_datasets.txt) | a worked RNA-seq example, step by step |
 | [`CHANGELOG.md`](CHANGELOG.md) | changes and releases |
+| [`LICENSE`](LICENSE) | licenses: MIT for code written in 2026, original terms for the rest |
 
 ## Repository layout
 
@@ -116,12 +117,14 @@ in 2026. The `refs/import/...` references on GitHub are
 left over from that import. Changes since 2011 are listed in
 [`CHANGELOG.md`](CHANGELOG.md).
 
-## Citation and license
+## Citation
 
 If you use SPELL, please cite: Hibbs MA, Hess DC, Myers CL, Huttenhower C, Li K,
 Troyanskaya OG. *Exploring the functional landscape of gene expression: directed
 search of large microarray compendia.* Bioinformatics 2007;23(20):2692–2699.
 [doi:10.1093/bioinformatics/btm403](https://doi.org/10.1093/bioinformatics/btm403)
+
+## License
 
 SPELL-tools contains files under different licenses; see [`LICENSE`](LICENSE).
 
