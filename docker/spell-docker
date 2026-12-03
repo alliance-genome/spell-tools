@@ -1,0 +1,59 @@
+#!/bin/bash
+# spell-docker: run a command in the spell-tools container.
+#
+# Two folders are shared with the container:
+#   /spell-tools  this spell-tools checkout (the folder above docker/), so the container
+#                 runs whatever branch you have checked out
+#   /work         your data folder: SPELL_DATA if set, otherwise the current folder
+#
+# The command runs in the container folder that matches your current folder, and
+# spell-tools/bin is on the PATH. Use paths relative to the current folder.
+#
+# Examples:
+#   cd my_datasets
+#   /path/to/spell-tools/docker/spell-docker pipeline --in download --out out --map genes.map GSE12345
+#   /path/to/spell-tools/docker/spell-docker rnaseq_pipeline --in counts --out out --map genes.map GSE67890
+#   /path/to/spell-tools/docker/spell-docker                 # interactive shell
+#   /path/to/spell-tools/docker/spell-docker /spell-tools/docker/selftest.sh
+#
+# Settings (environment variables):
+#   SPELL_DATA   data folder to share as /work (default: the current folder). When set,
+#                run spell-docker from that folder or any folder inside it.
+#   SPELL_IMAGE  image to run (default: spell-tools:latest)
+
+IMAGE="${SPELL_IMAGE:-spell-tools:latest}"
+
+# spell-tools checkout = parent of the folder this script is in (symlinks resolved)
+src="${BASH_SOURCE[0]}"
+while [ -h "$src" ] ; do
+  dir=$(cd -P "$(dirname "$src")" && pwd)
+  src=$(readlink "$src")
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+tools=$(cd -P "$(dirname "$src")/.." && pwd)
+
+here=$(pwd -P)
+if [ -n "$SPELL_DATA" ] ; then
+  data=$(cd "$SPELL_DATA" 2> /dev/null && pwd -P) || {
+    echo "spell-docker: cannot find SPELL_DATA $SPELL_DATA" >&2; exit 1; }
+  case "$here/" in
+    "$data"/*) rel="${here#$data}" ;;
+    *) echo "spell-docker: run this from inside $data (current folder: $here)" >&2
+       exit 1 ;;
+  esac
+else
+  data="$here"
+  rel=
+fi
+
+command -v docker > /dev/null || {
+  echo "spell-docker: docker not found; install and start Docker" >&2; exit 1; }
+
+tty=
+if [ -t 0 ] && [ -t 1 ] ; then tty=-it ; fi
+
+exec docker run --rm $tty \
+  -v "$tools":/spell-tools \
+  -v "$data":/work \
+  -w "/work$rel" \
+  "$IMAGE" "$@"
