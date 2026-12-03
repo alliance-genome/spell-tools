@@ -95,6 +95,7 @@ SPELL instance's gene list. See
 | [`docs/adapting-to-other-organisms.md`](docs/adapting-to-other-organisms.md) | gene maps, organism options, yeast defaults |
 | [`Processing_RNA-seq_datasets.txt`](Processing_RNA-seq_datasets.txt) | a worked RNA-seq example, step by step |
 | [`CHANGELOG.md`](CHANGELOG.md) | changes and releases |
+| [`LICENSE`](LICENSE) | licenses: MIT for code written in 2026, original terms for the rest |
 
 ## Repository layout
 
@@ -116,14 +117,25 @@ in 2026. The `refs/import/...` references on GitHub are
 left over from that import. Changes since 2011 are listed in
 [`CHANGELOG.md`](CHANGELOG.md).
 
-## Citation and license
+## Citation
 
 If you use SPELL, please cite: Hibbs MA, Hess DC, Myers CL, Huttenhower C, Li K,
 Troyanskaya OG. *Exploring the functional landscape of gene expression: directed
 search of large microarray compendia.* Bioinformatics 2007;23(20):2692–2699.
 [doi:10.1093/bioinformatics/btm403](https://doi.org/10.1093/bioinformatics/btm403)
 
-SPELL-tools was originally written at Princeton University; authors and copyright
-are given in each file. Many of the scripts carry a Creative Commons
-Attribution-NonCommercial-ShareAlike 3.0 license notice
-([CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/)).
+## License
+
+SPELL-tools contains files under different licenses; see [`LICENSE`](LICENSE).
+
+- **Code written in 2026** is licensed under the MIT License, copyright Saccharomyces
+  Genome Database (SGD): the RNA-seq scripts (`bin/rnaseq_counts2pcl.py`,
+  `bin/rnaseq_pipeline`), `bin/build_systematic_map`, `bin/check_scale`, `docker/`,
+  `docs/`, `README.md` and `Processing_RNA-seq_datasets.txt`. These files are marked
+  `SPDX-License-Identifier: MIT` where the format allows a comment.
+- **The original SPELL-tools** (written 2005–2011 at Princeton University) and the
+  changes made to it since keep the terms stated in each file. Many of these carry a
+  Creative Commons Attribution-NonCommercial-ShareAlike 3.0 notice
+  ([CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/)), which also
+  applies to changes made to them. Files without a notice remain under their original
+  authors' copyright.

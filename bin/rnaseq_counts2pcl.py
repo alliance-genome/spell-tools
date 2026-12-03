@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# License: Creative Commons Attribution-NonCommerical-ShareAlike 3.0 Unported (CC BY-NC-SA 3.0)
-# See http://creativecommons.org/licenses/by-nc/3.0/
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Saccharomyces Genome Database (SGD). See LICENSE.
 """
 rnaseq_counts2pcl.py -- convert an RNA-seq gene-level count matrix into a
 SPELL-ready PCL file plus a pipeline-compatible .info file.

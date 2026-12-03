@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Saccharomyces Genome Database (SGD). See LICENSE.
 # spell-docker: run a command in the SPELL-tools container.
 #
 # Two folders are shared with the container:

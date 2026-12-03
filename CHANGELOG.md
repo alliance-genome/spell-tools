@@ -8,8 +8,19 @@ Releases have not been numbered so far. Two old git tags mark points in the 2011
 (`Combination`, 2011-07-05, and `Automated_Excision`, 2011-08-04). See
 [Versioning](#versioning) at the end for a suggested numbering from here on.
 
-## [Unreleased] 
+## [Unreleased]
 - nothing yet
+
+## [2.1.1] - 2026-12-03
+
+### Added
+- `LICENSE`: the MIT License (copyright Saccharomyces Genome Database (SGD)) for the code
+  written in 2026, listed by file. All other files keep their original terms.
+- `SPDX-License-Identifier: MIT` headers in those files.
+
+### Changed
+- `bin/rnaseq_counts2pcl.py` and `bin/rnaseq_pipeline`: MIT license header instead of
+  the CC BY-NC-SA 3.0 header copied from the older scripts.
 
 ## [2.1.0] - 2026-12-03
 ** the Docker container and documentation (minor version: new features,

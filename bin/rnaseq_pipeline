@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # RNA-seq counterpart of bin/pipeline.
-# License: Creative Commons Attribution-NonCommerical-ShareAlike 3.0 Unported (CC BY-NC-SA 3.0)
-# See http://creativecommons.org/licenses/by-nc/3.0/
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Saccharomyces Genome Database (SGD). See LICENSE.
 # For help: $0 --help
 
 VERSION=0.1.0
