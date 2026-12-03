@@ -9,6 +9,9 @@ Releases have not been numbered so far. Two old git tags mark points in the 2011
 [Versioning](#versioning) at the end for a suggested numbering from here on.
 
 ## [Unreleased]
+- nothing yet
+
+## [2.1.1] - 2026-12-03
 
 ### Added
 - `LICENSE`: the MIT License (copyright Saccharomyces Genome Database (SGD)) for the code
