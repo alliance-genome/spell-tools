@@ -68,7 +68,7 @@ The easiest way to get all of these is the Docker container in
 ## Quick start
 
 ```bash
-git clone https://github.com/yeastgenome/spell-tools.git
+git clone https://github.com/alliance-genome/spell-tools.git
 cd spell-tools/docker && docker build -t spell-tools .   # one time, 10-20 minutes
 ./spell-docker /spell-tools/docker/selftest.sh            # check the image
 
@@ -111,7 +111,8 @@ SPELL-tools was written in 2011 at Princeton University by Peter Koppstein, for
 preparing GEO datasets for SPELL. It was originally kept in a Mercurial repository on
 Bitbucket (Atlassian). That repository no longer exists. The code was imported to
 GitHub with its full commit history, probably around 2018, and moved to the
-yeastgenome organization in 2026. The `refs/import/...` references on GitHub are
+alliance-genome organization ([alliance-genome/spell-tools](https://github.com/alliance-genome/spell-tools))
+in 2026. The `refs/import/...` references on GitHub are
 left over from that import. Changes since 2011 are listed in
 [`CHANGELOG.md`](CHANGELOG.md).
 

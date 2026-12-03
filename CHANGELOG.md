@@ -100,8 +100,8 @@ The last 2011 commit is `f8c2404` (2011-09-15).
 
 This work was written by Peter Koppstein at Princeton University and kept in a
 Mercurial repository on Bitbucket (Atlassian), which no longer exists. It was imported
-to GitHub with its full history, probably around 2018, and moved to the yeastgenome
-organization in 2026.
+to GitHub with its full history, probably around 2018, and moved to the alliance-genome
+organization (https://github.com/alliance-genome/spell-tools) in 2026.
 
 ## Versioning
 
