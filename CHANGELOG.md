@@ -10,6 +10,8 @@ Releases have not been numbered so far. Two old git tags mark points in the 2011
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-11
+
 ### Added
 - `bin/split-gse-by-platform --organism NAME`: keep only samples of that organism, matched
   by the samples' organism names. Unlike `--winnow TAXID` it also keeps strain-level
