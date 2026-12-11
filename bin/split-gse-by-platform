@@ -10,7 +10,9 @@
 # peak@princeton.edu 2011
 # For help: $0 --help
 
-VERSION=0.0.14
+VERSION=0.0.15
+
+# 0.0.15 - --organism NAME; --winnow with a numeric TAXID now works
 
 # Requires: ln
 
@@ -47,7 +49,7 @@ single-platform family.soft files in the output directory, OUT.
 
 Specifically, if all the samples in the input file are on the same
 platform and if there are sufficiently many relevant samples (as
-determined by the --winnow and --minimum options), this script will
+determined by the --winnow, --organism and --minimum options), this script will
 attempt to move the file to the output directory (or create a link to
 the file from the output directory if one of the linking options is
 specified); otherwise:
@@ -58,6 +60,13 @@ specified); otherwise:
 
 If the "--winnow TAXID" option is specified, then samples for
 organisms that do not reference the specified TAXID are omitted.
+
+If the "--organism NAME" option is specified, then samples whose
+organism (the !Sample_organism_ch1/ch2 lines) is not NAME are omitted.
+This also keeps strain-level organisms such as "NAME S288C" (which
+have their own taxids, so --winnow would drop them), but not hybrids
+("NAME x OTHER").  Two-channel samples are kept only if both channels
+are NAME.  Samples with no organism line are kept.
 
 If the input file named {PREFIX}_family.soft is split, the split files
 have names of the form {PREFIX}{PLATFORM}_family.soft where PLATFORM
@@ -89,6 +98,10 @@ Options:
                     taxid" line specifying TAXID, where TAXID may
                     either be the numerical NCBI taxid, or one of the
                     following mnemonics: sce :: 4932 
+  --organism NAME :: include only samples of organism NAME (matched
+                    case-insensitively against the !Sample_organism
+                    lines, e.g. "Saccharomyces cerevisiae" or
+                    "Drosophila melanogaster"; see above)
 
 Assumptions:
 
@@ -116,6 +129,8 @@ produces the message:
 The file GSE10079_family.soft does not have sufficiently many relevant samples
 
 $ $BN --out sce -v --hardlink --winnow sce GSE*soft.gz
+
+$ $BN --out dme --organism "Drosophila melanogaster" --minimum 3 GSE*soft.gz
 
 Notes:
  * If FILE has the .gz suffix, the file will be unzipped in the same
@@ -164,11 +179,16 @@ do case "$1" in
            ;;
       --winnow ) case "$2" in
 	    sce     ) TAXID=4932     ;;
-	    [0-9]*  ) TAXID="$1" ;;
+	    [0-9]*  ) TAXID="$2" ;;
             *       )
-              die invalid TAXID specified with --winnow option
+              echo "$BN: invalid TAXID specified with --winnow option: $2" >&2
+              exit 1
 	      ;;
            esac
+           shift 2
+           ;;
+      --organism ) ORGANISM="$2"
+           [ -n "$ORGANISM" ] || { echo "$BN: --organism needs a name" >&2 ; exit 1 ; }
            shift 2
            ;;
       -* ) echo "$BN: unknown option $1"
@@ -182,6 +202,18 @@ done
 function die {
     echo "$BN: $@" >&2
     exit 1
+}
+
+# organism-matches NAME_FOUND: true if NAME_FOUND is $ORGANISM, or $ORGANISM followed by a
+# strain name ("Saccharomyces cerevisiae S288C"), but not a hybrid ("... x ...").
+# Case-insensitive; written for bash 3.2 (macOS), so no ${var,,}.
+function organism-matches {
+  local found want
+  found=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+  want=$(printf '%s' "$ORGANISM" | tr 'A-Z' 'a-z')
+  [[ "$found" == "$want" ]] && return 0
+  [[ "$found" == "$want "* && "$found" != *" x "* ]] && return 0
+  return 1
 }
 
 function verbose {
@@ -406,11 +438,12 @@ do
   verbose NPLATFORMS=$NPLATFORMS
   verbose NSAMPLES=$NSAMPLES
   verbose TAXID=$TAXID
+  verbose ORGANISM=$ORGANISM
 
   if [ "$NPLATFORMS" -lt 1 ] ; then
     verbose Ignoring $f as it has no platforms
     continue
-  elif [ "$NPLATFORMS" = 0 -a -z "$TAXID" ] ; then
+  elif [ "$NPLATFORMS" = 0 -a -z "$TAXID" -a -z "$ORGANISM" ] ; then
     if [ "$NSAMPLES" -ge $MINIMUM ] ; then
       verbose "NOTE: $f is single-platform and meets the relevance criteria"
       move-or-explain "$f" "$DIR" "NOTE: $f is single-platform and meets the relevance criteria but cannot be moved to $DIR"
@@ -449,6 +482,13 @@ do
       else
         grep '^!Sample_taxid' ${prefix}$j | grep -q '= *'"$TAXID"' *$'
 	if [ $? = 0 ] ; then go=1 ; fi
+      fi
+      if [ -n "$go" -a -n "$ORGANISM" ] ; then
+        # every !Sample_organism_ch* line must be $ORGANISM (samples without one are kept)
+        while IFS= read -r org ; do
+          [ -z "$org" ] && continue
+          organism-matches "$org" || { go= ; break ; }
+        done < <(grep '^!Sample_organism_ch' ${prefix}$j | sed -e 's/^[^=]*= *//' -e 's/ *$//' | tr -d '\r')
       fi
       if [ -z "$go" ] ; then
 	  verbose skipping $(head -1 ${prefix}$j | sed 's/.//')

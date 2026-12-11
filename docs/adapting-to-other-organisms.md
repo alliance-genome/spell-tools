@@ -24,10 +24,18 @@ For another organism:
    GEO metadata, `rnaseq_pipeline` labels datasets "Saccharomyces cerevisiae" if
    `--kegg` is `sce` (the default) and leaves the organism blank otherwise, unless you
    pass `--organism "Genus species"` (also `rnaseq_counts2pcl.py --organism`).
-4. **Keep only your organism's samples** from GEO series that mix organisms.
-   `bin/split-gse-by-platform --winnow TAXID` keeps samples with that NCBI taxonomy
-   ID (`sce` is accepted as a shorthand for 4932; use the number for other organisms).
-   Strain-level taxonomy IDs differ from the species ID, so check what your series use.
+4. **Get your organism's GEO series, and keep only its samples.**
+   - `bin/fetch_GSE --organism Genus+species` lists or downloads the GEO series for an
+     organism (default `Saccharomyces+cerevisiae`; write spaces as `+`).
+   - `bin/select_GSE --organism "Genus species"` keeps downloaded series whose platform
+     organism matches (exactly or as a regular expression).
+   - `bin/split-gse-by-platform --organism "Genus species"` removes samples of other
+     organisms from series that mix them. It matches the samples' organism names, so it
+     also keeps strains ("Genus species STRAIN"), but not hybrids or two-channel samples
+     with another organism in one channel.
+   - Alternatively, `--winnow TAXID` keeps samples with that NCBI taxonomy ID (`sce` is a
+     shorthand for 4932). Strains have their own taxonomy IDs (e.g. 559292 for
+     *S. cerevisiae* S288C), which `--winnow` drops, so `--organism` is usually better.
 5. **Optional: `--kegg <KEGG organism ID>`** (e.g. `hsa`, `mmu`, `dme`, `cel`) names the
    default output folder and the default map file (`<KEGG_ID>_systematic.map` for
    `bin/pipeline`, `<KEGG_ID>.map` for `rnaseq_pipeline`).
@@ -40,7 +48,9 @@ For another organism:
 | `bin/rnaseq_pipeline` | `--kegg sce`; map from `parseEntrezGeneInfo`; organism "Saccharomyces cerevisiae" when there is no GEO metadata and `--kegg` is `sce` | `--map FILE`, `--kegg ID`, `--organism NAME` |
 | `bin/parseEntrezGeneInfo` | `--kegg_id sce --tax_id 559292` | `--kegg_id ID --tax_id TAXID` |
 | `bin/build_systematic_map` | yeast only (`SGD_features.tab`) | not applicable to other organisms; build your own map |
-| `bin/split-gse-by-platform` | no organism filter unless `--winnow` | `--winnow TAXID` |
+| `bin/fetch_GSE` | `--organism Saccharomyces+cerevisiae` | `--organism Genus+species` |
+| `bin/select_GSE` | no organism filter | `--organism "Genus species"` |
+| `bin/split-gse-by-platform` | no organism filter | `--organism "Genus species"`, or `--winnow TAXID` |
 
 ## Using NCBI Gene for the map
 

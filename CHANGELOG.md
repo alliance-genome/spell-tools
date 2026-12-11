@@ -9,7 +9,20 @@ Releases have not been numbered so far. Two old git tags mark points in the 2011
 [Versioning](#versioning) at the end for a suggested numbering from here on.
 
 ## [Unreleased]
-- nothing yet
+
+### Added
+- `bin/split-gse-by-platform --organism NAME`: keep only samples of that organism, matched
+  by the samples' organism names. Unlike `--winnow TAXID` it also keeps strain-level
+  organisms (e.g. "Saccharomyces cerevisiae S288C", taxid 559292). It leaves out hybrids
+  and two-channel samples with another organism in one channel.
+
+### Fixed
+- `bin/split-gse-by-platform --winnow TAXID` with a numeric taxonomy ID kept no samples:
+  the ID was read from the wrong argument. `--winnow sce` was not affected.
+
+### Changed
+- `docs/adapting-to-other-organisms.md`: getting GEO series for another organism with
+  `fetch_GSE --organism`, `select_GSE --organism` and `split-gse-by-platform --organism`.
 
 ## [2.1.1] - 2026-12-03
 
